@@ -89,7 +89,7 @@ end run''' % APP
 DEEP = r'''function deep(root,ox,oy,out){root.querySelectorAll('*').forEach(e=>{out.push([e,ox,oy]);
 if(e.shadowRoot)deep(e.shadowRoot,ox,oy,out);
 if(e.tagName=='IFRAME'){try{const r=e.getBoundingClientRect();deep(e.contentDocument,ox+r.x,oy+r.y,out)}catch(_){}}});return out}
-const SEL='a,button,input,textarea,select,summary,[role=button],[role=link],[role=tab],[role=menuitem],[role=option],[role=checkbox],[role=radio],[role=combobox],[role=switch],[contenteditable=true],[onclick]';
+const SEL='a,button,input,textarea,select,summary,[role=button],[role=link],[role=tab],[role=menuitem],[role=option],[role=checkbox],[role=radio],[role=combobox],[role=switch],[role=menuitemradio],[role=menuitemcheckbox],[role=treeitem],[role=row][tabindex],[role=gridcell][tabindex],[role=listitem][tabindex],[contenteditable=true],[onclick]';
 const FIELD='input:not([type=hidden]),textarea,select,[contenteditable=true],[role=combobox],[role=textbox]';
 const T=s=>(s||'').replace(/\s+/g,' ').trim();
 const byId=(e,i)=>{const r=e.getRootNode();return (r.getElementById&&r.getElementById(i))||document.getElementById(i)};
@@ -123,11 +123,26 @@ try{return r.innerText}finally{sl.forEach(([s,sp])=>{s.style.display=s.__d;sp.re
 const STATUS=/^(application (was )?(submitted|sent)|your application was sent.{0,40}|applied|applied (on .{1,20}|\d+ \w+ ago)|you applied( on .{1,20}| \d+ \w+ ago| to this (job|position|role)\.?)?)$/i;
 const stat=r=>[...(r||document).querySelectorAll('h1,h2,h3,h4,h5,span,p,div,strong,li')].some(x=>x.childElementCount<=3&&T(x.innerText).length<80&&STATUS.test(T(x.innerText))&&!x.closest('label,legend,fieldset,[role=radiogroup],[role=group],form')&&vis(x));
 const dsig=R=>R?T((R.querySelector('h1,h2,h3')||R).innerText).slice(0,80)+'|'+R.querySelectorAll(FIELD).length:'';
-function scope(){if(window.__gtAll)return null;const d=[...document.querySelectorAll('[role=dialog],[aria-modal=true],dialog[open]')].filter(e=>{const r=e.getBoundingClientRect();return r.width>80&&r.height>80&&getComputedStyle(e).visibility!='hidden'&&(!e.checkVisibility||e.checkVisibility({opacityProperty:true,visibilityProperty:true}))&&!/^\d+ notifications?\b/i.test(T(e.getAttribute('aria-label')||([...e.querySelectorAll('h1,h2,h3')].find(h=>h.getBoundingClientRect().height>2&&T(h.innerText))||{}).innerText||''))});
+const modal=e=>e.matches('[aria-modal=true],dialog[open]');
+function scope(){if(window.__gtAll)return null;const d=[...document.querySelectorAll('[role=dialog],[aria-modal=true],dialog[open]')].filter(e=>{const r=e.getBoundingClientRect();return r.width>80&&r.height>80&&getComputedStyle(e).visibility!='hidden'&&(!e.checkVisibility||e.checkVisibility({opacityProperty:true,visibilityProperty:true}))&&(modal(e)||!(e.matches('nav,aside')||e.querySelector('nav,[role=navigation],[role=tree]'))||!!e.querySelector(FIELD))&&!/^\d+ notifications?\b/i.test(T(e.getAttribute('aria-label')||([...e.querySelectorAll('h1,h2,h3')].find(h=>h.getBoundingClientRect().height>2&&T(h.innerText))||{}).innerText||''))});
 const m=d.filter(e=>e.matches('[aria-modal=true],dialog[open]'));return m.length?m[m.length-1]:d.length?d[d.length-1]:null}
 function ctlOf(e){if(e.matches(FIELD))return e;if(e.tagName=='LABEL'){if(e.control)return e.control;const x=e.querySelector(FIELD);if(x)return x}
 for(let p=e,i=0;p&&i<4;i++,p=p.parentElement){const x=[...p.querySelectorAll(FIELD)].filter(x=>vis(x)||x.type=='file');if(x.length==1)return x[0];if(x.length>1)break}return null}
-function cx(q,form){window.__cxerr='';if(/^\d+$/.test(q))return (window.__cx||[])[+q];const root=scope()||document;
+const takes=x=>{const a=(x.accept||'').toLowerCase();return !a||a.split(',').some(t=>{t=t.trim();return t=='*/*'||t==EXT||t==MIME||(t.endsWith('/*')&&MIME.startsWith(t.slice(0,-1)))})};
+const sg=e=>e.tagName+'|'+(e.type||'')+'|'+(e.matches(FIELD)?flab(e):lab(e));
+function byNum(q){const l=window.__cx,n='not found: '+q;if(!l){window.__cxerr=n+' (this page has no numbered list: it loaded after your last b el / b form. Run b el again)';return null}
+const e=l[+q];if(!e){window.__cxerr=n+' (the last list only had '+l.length+' items; run b el again)';return null}
+if(e.isConnected&&e.ownerDocument.defaultView)return e;
+const w=(window.__cxl||[])[+q],m=w?deep(scope()||document,0,0,[]).filter(x=>x[0].matches&&(x[0].matches(SEL)||x[0].matches(FIELD))&&vis(x[0])&&sg(x[0])===w):[];
+if(m.length==1&&w.split('|')[2]){l[+q]=m[0][0];(window.__cxa||[])[+q]=m[0];return m[0][0]}
+window.__cxerr=n+' (the page redrew and that element is gone; run b el again)';return null}
+function near(q,L){const W=q.toLowerCase().split(/\W+/).filter(w=>w.length>2);if(!W.length)return '';
+const c=[...new Set(L.map(e=>lab(e).slice(0,50)))].map(t=>[W.filter(w=>t.toLowerCase().includes(w)).length,t]).filter(x=>x[0]).sort((a,b)=>b[0]-a[0]||a[1].length-b[1].length).slice(0,4);
+return c.length?'; similar: '+c.map(x=>'"'+x[1]+'"').join(', '):''}
+function cx(q,form){window.__cxerr='';if(/^\d+$/.test(q))return byNum(q);const R=scope();let e=cx1(q,form,R||document);if(e||window.__cxerr)return e;
+if(R){const o=cx1(q,form,document);if(o&&form&&!modal(R))return o;if(o){window.__cxerr='not found: '+q+' in the open dialog "'+T(R.getAttribute('aria-label')||(R.querySelector('h1,h2,h3')||R).innerText).slice(0,40)+'" (it is on the page behind it: close the dialog, or b el all and use the number)';return null}}
+window.__cxerr='not found: '+q+near(q,deep(R||document,0,0,[]).map(x=>x[0]).filter(e=>e.matches&&e.matches(form?FIELD:SEL)&&vis(e)));return null}
+function cx1(q,form,root){
 {const bi=document.getElementById(q);if(bi)return bi}if(/^[#.\[]/.test(q)){try{const e=root.querySelector(q)||document.querySelector(q);if(e)return e}catch(_){}}
 const lo=q.toLowerCase(),L=e=>lab(e).toLowerCase().replace(/\s*\*$/,'');const D=deep(root,0,0,[]).map(x=>x[0]).filter(e=>e.matches);
 const all=D.filter(e=>(e.matches(SEL)||e.matches('label,span,div,li,p,h1,h2,h3,h4,td,legend'))&&vis(e));
@@ -135,7 +150,7 @@ if(form){const F=e=>flab(e).toLowerCase().replace(/\s*\*$/,'');const fs=D.filter
 let m=fs.filter(e=>F(e)===lo);if(!m.length)m=fs.filter(e=>e.id===q||e.name===q);
 if(!m.length)m=fs.filter(e=>F(e).startsWith(lo));if(!m.length)m=fs.filter(e=>F(e).includes(lo));
 if(!m.length)m=all.filter(e=>!e.matches(SEL)&&L(e).includes(lo)).sort((a,b)=>L(a).length-L(b).length).map(ctlOf).filter(Boolean).slice(0,1);
-m=[...new Set(m)];if(m.length>1){window.__cxerr='ambiguous "'+q+'": '+m.slice(0,6).map(e=>'"'+flab(e).slice(0,40)+'"').join(', ')+' (use numbers from b form / b el)';return null}
+m=[...new Set(m)];if(m.length>1&&typeof EXT!='undefined'&&m.every(x=>x.type=='file'))m=[m.find(takes)||m[0]];if(m.length>1){window.__cxerr='ambiguous "'+q+'": '+m.slice(0,6).map(e=>'"'+flab(e).slice(0,40)+'"').join(', ')+' (use numbers from b form / b el)';return null}
 if(m.length)return m[0]}
 let m=all.filter(e=>L(e)===lo);if(!m.length)m=all.filter(e=>L(e).includes(lo));
 m.sort((a,b)=>(b.matches(SEL)-a.matches(SEL))||(L(a).length-L(b).length));return m[0]}
@@ -147,7 +162,7 @@ const r=d.getAttribute('data-gtr');d.removeAttribute('data-gtr');return r===null
 function inst(n){if(!n)return null;const k=Object.keys(n).find(k=>k.startsWith('__reactFiber$')||k.startsWith('__reactInternalInstance$'));let f=k&&n[k];
 for(let i=0;f&&i<60;i++,f=f.return){const s=f.stateNode;if(s&&typeof s.selectOption=='function'&&s.props)return s}return null}'''
 
-ELEMENTS = r'''const R=scope();const a=deep(R||document,0,0,[]).filter(x=>x[0].matches&&x[0].matches(SEL)&&vis(x[0]));window.__cx=a.map(x=>x[0]);window.__cxa=a;window.__gtForm=dsig(R);
+ELEMENTS = r'''const R=scope();const a=deep(R||document,0,0,[]).filter(x=>x[0].matches&&x[0].matches(SEL)&&vis(x[0]));window.__cx=a.map(x=>x[0]);window.__cxl=window.__cx.map(sg);window.__cxa=a;window.__gtForm=dsig(R);
 const h=R?'[dialog: '+T(R.getAttribute('aria-label')||(R.querySelector('h1,h2,h3')||R).innerText).slice(0,60)+'] (b el all = whole page)\n':'';
 return h+(a.map((x,i)=>{const e=x[0];let t=e.tagName.toLowerCase()+(e.tagName=='INPUT'?':'+e.type:'');
 let v=(e.tagName=='INPUT'||e.tagName=='TEXTAREA')&&e.value&&!/^(password|checkbox|radio)$/.test(e.type)?' = '+JSON.stringify(e.value.slice(0,40)):'';
@@ -158,7 +173,7 @@ return i+' '+t+' '+(isBoxy(e)?ques(e).slice(0,60)+' → '+on(e).slice(0,40):lab(
 SCAN = r'''function scan(){const R=scope();let root=R;if(!root){const af=document.activeElement&&document.activeElement.closest&&document.activeElement.closest('form');
 root=af||[...document.forms].filter(vis).sort((a,b)=>b.elements.length-a.elements.length)[0]||document}
 const a=deep(root,0,0,[]).filter(x=>{const e=x[0];if(e.matches&&e.tagName!='INPUT'&&e.matches('[role=combobox]')&&e.querySelector('input:not([type=hidden])'))return false;return e.matches&&(e.matches(FIELD)||e.matches('[role=radio],[role=checkbox]')||isBoxy(e)||(root!==document&&e.matches('button,[role=button]')))&&(vis(e)||e.type=='file')});
-window.__cx=a.map(x=>x[0]);window.__cxa=a;window.__root=root;
+window.__cx=a.map(x=>x[0]);window.__cxl=window.__cx.map(sg);window.__cxa=a;window.__root=root;
 return a.map(x=>{const e=x[0],role=e.getAttribute('role')||'';
 const k=e.tagName=='SELECT'?'select':e.tagName=='TEXTAREA'?'textarea':isBox(e)?e.type:/^(radio|checkbox)$/.test(role)?role:isBoxy(e)?(/radio/i.test(e.tagName)?'radio':'checkbox'):e.type=='file'?'file':
 (e.tagName=='BUTTON'||role=='button'||/^(submit|button|reset|image)$/.test(e.type))?'button':(role=='combobox'||inst(e))?'combo':e.isContentEditable?'editor':'text';
@@ -197,15 +212,16 @@ if(o){S.selectOption(o);return "picked: "+gl(o)}return "NOMATCH "+opts.length+" 
 PICK = r'''let e=cx(Q,true);if(!e)return window.__cxerr||"not found: "+Q;e.setAttribute('data-gtpk','1');
 const r=MW(PKM+';const e=document.querySelector("[data-gtpk]");if(!e)return "NOSEL";e.removeAttribute("data-gtpk");const S=rsel(e);if(!S)return "NOSEL";window.__pk=S;'+
 'document.querySelectorAll("[data-gtpki]").forEach(x=>x.removeAttribute("data-gtpki"));S.inputRef&&S.inputRef.setAttribute("data-gtpki","1");return pk('+JSON.stringify(V)+')');
-e.removeAttribute('data-gtpk');if(r!='CSP'&&r!='NOSEL')return r;const i=e.matches('input')?e:ctlOf(e);if(!i||!i.matches('input'))return 'not a combobox; click it, el, then click the option';
+e.removeAttribute('data-gtpk');if(r!='CSP'&&r!='NOSEL')return r;const i=e.matches('input')?e:e.matches('[aria-haspopup],button')?null:ctlOf(e);if(!i||!i.matches('input')||i.readOnly){window.__gtEl=e;return 'OPEN'}
 document.querySelectorAll("[data-gtpki]").forEach(x=>x.removeAttribute("data-gtpki"));i.setAttribute('data-gtpki','1');return 'EVENTS' '''
 
 # type into the combobox from the isolated world (React sees it as user input), then wait for options
 PKTYPE = r'''const i=document.querySelector('[data-gtpki]');if(!i)return 0;i.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(i,V);
-i.dispatchEvent(new Event("input",{bubbles:true}));return 1'''
-PKOPT = r'''const lo=V.toLowerCase();const o=[...document.querySelectorAll('[id*="-option-"],[role=option]')].filter(x=>vis(x)&&T(x.innerText));
+i.dispatchEvent(new Event("input",{bubbles:true}));const k=V.slice(-1),o={key:k,keyCode:k.toUpperCase().charCodeAt(0),which:k.toUpperCase().charCodeAt(0),bubbles:true};
+["keydown","keyup"].forEach(t=>i.dispatchEvent(new KeyboardEvent(t,o)));return 1'''
+PKOPT = r'''const lo=V.toLowerCase();const o=[...document.querySelectorAll('[id*="-option-"],[role=option],[role=menuitemradio],[role=listbox] li,li.ac_odd,li.ac_even,.ui-menu-item,.autocomplete-suggestion,.pac-item,.select2-results__option,.chosen-results li,.selectize-dropdown .option,.dropdown-menu.show li,.dropdown-menu.show .dropdown-item'+(OPENED?',[role=menuitem]':''))].filter(x=>vis(x)&&T(x.innerText));
 const m=o.find(x=>T(x.innerText).toLowerCase()==lo)||o.find(x=>T(x.innerText).toLowerCase().startsWith(lo))||o.find(x=>T(x.innerText).toLowerCase().includes(lo));
-if(!m)return 'NOMATCH '+o.length+' options: '+o.slice(0,8).map(x=>T(x.innerText)).join(', ');m.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));m.click();return 'picked: '+T(m.innerText)'''
+if(!m)return 'NOMATCH '+o.length+' options: '+o.slice(0,8).map(x=>T(x.innerText)).join(', ');const nm=T(m.innerText);['mouseover','mousemove','mousedown','mouseup'].forEach(t=>m.dispatchEvent(new MouseEvent(t,{bubbles:true})));if(m.isConnected)m.click();return 'picked: '+nm'''
 
 CHOOSE = r'''const q=Q.toLowerCase(),o=O.toLowerCase();const bx=deep(scope()||document,0,0,[]).map(x=>x[0]).filter(e=>e.matches&&isBoxy(e));
 const c=bx.filter(e=>ques(e).toLowerCase().includes(q));
@@ -216,7 +232,7 @@ const st=()=>e.tagName=='INPUT'||(e.tagName.includes('-')&&typeof e.checked=='bo
 const fire=x=>{['pointerdown','mousedown','pointerup','mouseup'].forEach(t=>x.dispatchEvent(new MouseEvent(t,{bubbles:true})));x.click()};
 if(!st())fire(e);if(!st()&&lb)fire(lb);
 if(!st()&&e.tagName=='INPUT'){Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'checked').set.call(e,true);['click','input','change'].forEach(t=>e.dispatchEvent(new Event(t,{bubbles:true})))}
-window.__ch=e;return (st()?'chosen: ':'clicked, NOT checked (try b bg off + rclick): ')+ques(e).slice(0,50)+' → '+on(e)'''
+window.__ch=e;return (st()?'chosen: ':'clicked, NOT checked (try b rclick): ')+ques(e).slice(0,50)+' → '+on(e)'''
 
 KEYS = {'enter': 36, 'return': 36, 'tab': 48, 'esc': 53, 'escape': 53, 'delete': 51, 'backspace': 51, 'space': 49,
         'up': 126, 'down': 125, 'left': 123, 'right': 124, 'pageup': 116, 'pagedown': 121, 'home': 115, 'end': 119,
@@ -258,6 +274,8 @@ def osa(*args, wid=None, soft=False):
             return osa(*args)
         sys.exit('hidden window was gone; opened a new blank one (%s). Nothing was done: b go URL, then retry' % new)
     out = (r.stdout or r.stderr).strip()
+    if not wid and r.returncode and 'get window 1' in out and not soft:
+        sys.exit('%s has no window that AppleScript can reach. Use b bg on (it does not need one)' % APP)
     if 'Executing JavaScript through AppleScript is turned off' in out:
         sys.exit('Turn on: %s menu bar > View > Developer > Allow JavaScript from Apple Events' % APP)
     return out
@@ -278,6 +296,17 @@ class ExtDown(Exception):
 
 
 def ext(op, timeout=None, **kw):
+    for i in range(6):
+        try:
+            return ext1(op, timeout, **kw)
+        except RuntimeError as e:
+            # the user is dragging a tab: nothing happened yet, so waiting is safe
+            if 'Tabs cannot be edited' not in str(e) or i == 5:
+                raise
+            time.sleep(0.5)
+
+
+def ext1(op, timeout=None, **kw):
     """One request to the GhostTab extension (CDP in the hidden tab) via the native host's socket."""
     import socket
     t = timeout or TIMEOUT
@@ -314,13 +343,23 @@ def xin():
     return xbg() or (not bgwin() and not os.environ.get('B_NOEXT') and os.path.exists(SOCK))
 
 
-def js(code, soft=False):
+READS = ('watch', 'text', 'tail', 'el', 'form', 'url', 'find', 'until', 'wait', 'ocr')
+GONE = re.compile(r'Detached|navigated or closed|Cannot find context|context was destroyed', re.I)
+
+
+def js(code, soft=False, tries=4):
     if xbg():
         try:
             return ext('eval', code=code)
         except ExtDown:
             sys.exit('GhostTab extension not connected (is %s running with the extension on? b ext status)' % APP)
         except RuntimeError as e:
+            if GONE.search(str(e)):
+                # the page navigated under us; only reads are safe to repeat
+                if CMD[0] in READS and tries > 1:
+                    time.sleep(0.7)
+                    return js(code, soft, tries - 1)
+                sys.exit('the page navigated during this command, so it may have acted: check b url / b t 300 before repeating it')
             if str(e) != 'timeout':
                 sys.exit('extension: %s' % e)
             if soft:
@@ -346,6 +385,24 @@ if(!p&&!(a&&d.contains(a)&&a.type=='date'))return '';if(a&&d.contains(a))a.blur(
 ['pointerdown','mousedown','mouseup','click'].forEach(t=>h.dispatchEvent(new MouseEvent(t,{bubbles:true})));return 'popup'})()'''
 
 
+def x_type(x, y, text):
+    # custom inputs (Angular, Google) take focus late or redraw while typing: check the text landed, retry once
+    x_click(x, y)
+    want = json.dumps(re.sub(r'\s+', '', text)[:40].lower())
+    for i in range(2):
+        time.sleep(0.12)
+        x_key('cmd+a')
+        ext('type', text=text)
+        time.sleep(0.08)
+        got = js('(()=>{const e=window.__gtTy;if(!e||!e.isConnected)return "?";if(e.type=="password")return e.value?"secret":"empty";let v=e.value;if(v===undefined)v=e.isContentEditable?e.innerText:null;if(v===null)return "?";'
+                 'return (v.replace(/\\s+/g,"").toLowerCase().includes(%s)?"ok ":"no ")+JSON.stringify(v.slice(0,60))})()' % want, soft=True)
+        if not got.startswith(('no ', 'empty')):
+            break
+        if i == 0:
+            js('(()=>{const e=window.__gtTy;if(e&&e.focus)e.focus();return 1})()', soft=True)
+    return 'typed %d chars%s' % (len(text), ' → field now shows ' + got[3:] if got.startswith('no ') else ' but the field is still empty' if got == 'empty' else '')
+
+
 def x_key(combo):
     parts = combo.lower().split('+')
     k = parts[-1]
@@ -367,17 +424,33 @@ def x_key(combo):
 # find the file input for a target (or the page); else return the target's centre for a trusted click
 XFILE = r'''let f=e&&e.tagName=='INPUT'&&e.type=='file'?e:null;
 if(!f&&e&&e.htmlFor){const l=document.getElementById(e.htmlFor);if(l&&l.type=='file')f=l}
-if(!f&&e){f=e.querySelector('input[type=file]');const c=e.closest('form,section,[role=dialog],div');if(!f&&c)f=c.querySelector('input[type=file]')}
-if(!f&&!e)f=deep(scope()||document,0,0,[]).map(x=>x[0]).find(x=>x.tagName=='INPUT'&&x.type=='file');
-window.__gtEl=f||null;if(f)return 'INPUT';if(!e)return 'NONE';e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return JSON.stringify([r.x+r.width/2,r.y+r.height/2])'''
+const best=l=>l.find(takes)||l[0]||null,fi=r=>[...r.querySelectorAll('input[type=file]')];
+if(!f&&e){f=best(fi(e));const c=e.closest('form,section,[role=dialog],div');if(!f&&c)f=best(fi(c))}
+if(!f&&!e)f=best(deep(scope()||document,0,0,[]).map(x=>x[0]).filter(x=>x.tagName=='INPUT'&&x.type=='file'));
+window.__gtEl=f||null;if(f)return 'INPUT'+(takes(f)?'':' (this input only accepts '+f.accept.slice(0,80)+')');if(!e)return 'NONE';e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return JSON.stringify([r.x+r.width/2,r.y+r.height/2])'''
+
+
+def file_seen(name):
+    """Setting the input always "works"; only the page can tell whether the site took the file."""
+    stem = os.path.splitext(name)[0][:12].lower()
+    for _ in range(8):
+        try:
+            if js('(()=>{const f=window.__gtEl;if(f&&f.files&&f.files.length&&f.isConnected&&f.getClientRects().length)return 1;return ((document.body||{}).innerText||"").toLowerCase().includes(%s)?1:0})()' % json.dumps(stem), soft=True) == '1':
+                return ''
+        except SystemExit:
+            return ''
+        time.sleep(0.35)
+    return ' (the page does not show the file name yet: confirm it was accepted, b t 400)'
 
 
 def x_upload(q, path):
-    out = target(q, XFILE) if q else page('let e=null;' + XFILE)
+    import mimetypes
     name = os.path.basename(path)
-    if out == 'INPUT':
+    v = {'EXT': os.path.splitext(name)[1].lower(), 'MIME': mimetypes.guess_type(path)[0] or 'application/octet-stream'}
+    out = target(q, XFILE, **v) if q else page('let e=null;' + XFILE, **v)
+    if out.startswith('INPUT'):
         ext('files', expr='window.__gtEl', files=[path])
-        return 'attached %s' % name
+        return 'attached %s%s%s' % (name, out[5:], file_seen(name))
     ext('arm', files=[path])
     if out == 'NONE':
         return 'file chooser armed with %s: now click the upload button (b click / b rclick)' % name
@@ -387,26 +460,51 @@ def x_upload(q, path):
     for _ in range(25):
         time.sleep(0.2)
         if ext('armed') == 'used':
-            return 'attached %s via the file chooser' % name
+            return 'attached %s via the file chooser%s' % (name, file_seen(name))
     return 'clicked, but no file chooser opened yet (armed: the next one gets %s)' % name
 
 
-VPOS = 'const f=(window.__cxa||[]).find(x=>x[0]===e)||[e,0,0];e.scrollIntoView({block:"center"});const r=e.getBoundingClientRect();return JSON.stringify([f[1]+r.x+r.width/2,f[2]+r.y+r.height/2])'
+VPOS = '''const f=(window.__cxa||[]).find(x=>x[0]===e)||[e,0,0];e.scrollIntoView({block:"center",behavior:"instant"});const r=e.getBoundingClientRect(),X=f[1]+r.x+r.width/2,Y=f[2]+r.y+r.height/2;window.__gtTy=e;window.__gtCov="";
+if(e.getRootNode()===document){const t=document.elementFromPoint(X,Y);if(t&&t!==e&&!e.contains(t)&&!t.contains(e)&&(t.closest("label")||{}).control!==e)window.__gtCov=(t.tagName.toLowerCase()+" "+T(lab(t)).slice(0,40)).trim()}return JSON.stringify([X,Y])'''
 
 
 DLG = 'var $dlg=(()=>{const BACKING=2;%s;return scope()||document})();' % DEEP
 
 
+FMT = ('const el=x=>x.tagName.toLowerCase()+(x.type?":"+x.type:"")+(x.id?"#"+x.id:"")+" "+String(x.getAttribute("aria-label")||x.innerText||x.value||"").replace(/\\s+/g," ").trim().slice(0,60);'
+       'const fmt=r=>{if(r instanceof NodeList||r instanceof HTMLCollection||(Array.isArray(r)&&r.length&&r.every(x=>x instanceof Element)))return r.length+" elements"+[...r].slice(0,50).map((x,i)=>"\\n"+i+" "+el(x)).join("");'
+       'if(r instanceof Element)return r.outerHTML.slice(0,300);return r===undefined?"undefined":r===null?"null":typeof r=="object"?(()=>{try{return JSON.stringify(r)}catch(_){return String(r)}})():String(r)};'
+       'const fin=r=>{if(!(r instanceof Promise))return fmt(r);const p=window.__gtP={};r.then(v=>{p.v=fmt(v);p.d=1},e=>{p.v="ERR: "+((e&&e.message)||e);p.d=1});return "__GTPROMISE"};')
+
+
 def user_js(code):
-    out = js('(()=>{%slet r;try{r=(\n%s\n)}catch(e){return "ERR: "+e.message}if(r instanceof Promise)return "Promise (not awaited; store the result in window.x and read it)";'
-             'const el=x=>x.tagName.toLowerCase()+(x.type?":"+x.type:"")+(x.id?"#"+x.id:"")+" "+String(x.getAttribute("aria-label")||x.innerText||x.value||"").replace(/\\s+/g," ").trim().slice(0,60);'
-             'if(r instanceof NodeList||r instanceof HTMLCollection||(Array.isArray(r)&&r.length&&r.every(x=>x instanceof Element)))return r.length+" elements"+[...r].slice(0,50).map((x,i)=>"\\n"+i+" "+el(x)).join("");'
-             'if(r instanceof Element)return r.outerHTML.slice(0,300);return r===undefined?"undefined":r===null?"null":typeof r=="object"?(()=>{try{return JSON.stringify(r)}catch(_){return String(r)}})():String(r)})()' % (DLG, code))
-    if out == 'missing value':
-        # statements, not an expression: run as a script, its completion value is the result
-        out = js('%stry{\n%s\n}catch(e){"ERR: "+e.message}' % (DLG, code))
+    def expr(c):
+        return js('(()=>{%s%slet r;try{r=(\n%s\n)}catch(e){return "ERR: "+e.message}return fin(r)})()' % (DLG, FMT, c))
+
+    def body(c, kind=''):
+        return js('(()=>{%s%slet r;try{r=(%s()=>{\n%s\n})()}catch(e){return "ERR: "+e.message}return fin(r)})()' % (DLG, FMT, kind, c))
+    if re.search(r'\bawait\b', code):
+        out = expr('(async()=>(\n%s\n))()' % code)
         if out == 'missing value':
-            out = 'undefined (or a JS syntax error)'
+            out = body(code, 'async ')
+    else:
+        out = expr(code)
+        if out == 'missing value':
+            # statements, not an expression: run as a script, its completion value is the result
+            out = js('%stry{\n%s\n}catch(e){"ERR: "+e.message}' % (DLG, code))
+    if out == 'missing value':
+        # undefined, a top-level return (nothing ran yet), or a syntax error (nothing ran)
+        bad = js('(()=>{try{new Function(%s);return "ok"}catch(e){return e instanceof SyntaxError?"ERR: syntax: "+e.message:"?"}})()' % json.dumps(re.sub(r'\bawait\b', '', code)))
+        if bad.startswith('ERR'):
+            return bad
+        out = body(code) if bad == 'ok' and re.search(r'(^|[;{}\n)])\s*return\b', code) and js('(()=>{try{(0,eval)("if(0){"+%s+"}");return 1}catch(e){return 0}})()' % json.dumps(code)) == '0' else 'undefined'
+    if out == '__GTPROMISE':
+        end = time.time() + TIMEOUT
+        while js('window.__gtP&&window.__gtP.d?1:0') != '1':
+            if time.time() > end:
+                sys.exit('the promise did not finish in %ds (longer: B_TIMEOUT=90 b js ...)' % TIMEOUT)
+            time.sleep(0.15)
+        out = js('window.__gtP.v')
     return out
 
 
@@ -540,6 +638,16 @@ def fin_log(out):
     return out
 
 
+FAILED = re.compile(r'not found|REFUSED|ERR\b|ambiguous|no option|no question|no such|no saved file|not a |NOT |NOMATCH|field is read-only|nothing there|clicked, NOT checked|chosen but it un-checked')
+
+
+def say(out):
+    """Print a result; a failed action goes to stderr with exit code 1, so && chains and b do stop there."""
+    if FAILED.match(out):
+        sys.exit(out)
+    print(out)
+
+
 def target(q, body, real=False, **v):
     return page('let e=cx(Q,%s);if(!e)return window.__cxerr||"not found: "+Q;%s' % (
         'true' if CMD[0] in FORM_CMDS else 'false', body), real, Q=q, **v)
@@ -592,7 +700,7 @@ def point(q, final=False):
         no_bg('real input')
         front_check()
     P = ('const vp=()=>{%s};' % VPOS, 'vp()') if xin() else ('', 'JSON.stringify(pos(e))')
-    out = target(q, P[0] + (FINAL + ';return ' + P[1] + '+" |FIN| "+FIN' if final else 'return ' + P[1]), real=True, **FLAGS)
+    out = target(q, WATCH + SIG + P[0] + (FINAL + ';return ' + P[1] + '+" |FIN| "+FIN' if final else 'return ' + P[1]), real=True, **FLAGS)
     if final and ' |FIN|' in out:
         out, info = out.split(' |FIN|', 1)
         PENDING[0] = info.strip()
@@ -630,21 +738,151 @@ def front_mark():
             open(STATE, 'w').write(r)
 
 
-def settle(msg):
-    """After a click: report whether the page navigated or changed."""
-    if not msg.startswith(('clicked', 'chosen')):
-        return msg
-    for _ in range(4):
-        time.sleep(0.25)
-        s = js('window.__gtSig===undefined?"navigated":(location.href+"|"+document.getElementsByTagName("*").length)==window.__gtSig?"":"page changed"')
+# Live view of the page: snapshot before an action, a MutationObserver while it runs, and a diff of what the user would see.
+WATCH = r"""const LN=()=>{const o=[],add=t=>(t||'').split('\n').forEach(l=>{l=T(l);if(l)o.push(l)}),R=scope();if(R)add(R.innerText);if(document.body)add(document.body.innerText);
+document.querySelectorAll('*').forEach(e=>{if(e.shadowRoot)[...e.shadowRoot.children].forEach(c=>{if(!/^(STYLE|SCRIPT|LINK)$/.test(c.tagName))add(c.innerText)});if(e.tagName=='IFRAME')try{add(e.contentDocument.body.innerText)}catch(_){}});return [...new Set(o)].slice(0,6000)};
+const NM=l=>l.replace(/\d+/g,'#'),HD=R=>R?T(R.getAttribute('aria-label')||(R.querySelector('h1,h2,h3')||R).innerText).slice(0,60):'';
+const ST=e=>{if(!e||!e.isConnected)return '';const o=['expanded','checked','selected','pressed'].filter(k=>e.hasAttribute('aria-'+k)).map(k=>k+'='+e.getAttribute('aria-'+k));if(isBox(e))o.push('checked='+e.checked);if(e.disabled)o.push('disabled');return o.join(' ')};
+const BUSY=/^(loading|please wait|saving|sending|submitting|processing|uploading|searching)\b.{0,20}$/i;
+const LOADERS=()=>[...document.querySelectorAll('[aria-busy=true],[role=progressbar]')].filter(vis).length;
+const START=e=>{const w=window;if(w.__gtMO)w.__gtMO.disconnect();const L=LN(),S=w.__gtS={n:0,t:performance.now(),leave:0,url:location.href,L:new Set(L),N:new Set(L.map(NM)),R:scope(),e,st:ST(e),b:LOADERS()};
+const m=w.__gtMO=new MutationObserver(l=>{S.n+=l.length;S.t=performance.now()}),o={subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','style','hidden','open','disabled','src','aria-expanded','aria-hidden','aria-selected','aria-checked','aria-pressed','aria-busy']};
+m.observe(document,o);document.querySelectorAll('*').forEach(x=>{if(x.shadowRoot)m.observe(x.shadowRoot,o);if(x.tagName=='IFRAME')try{m.observe(x.contentDocument,o)}catch(_){}});
+if(!w.__gtBU){w.__gtBU=1;addEventListener('beforeunload',()=>{if(w.__gtS)w.__gtS.leave=1})}};
+const DIFF=()=>{const S=window.__gtS,L=LN(),c=new Set(L),R=scope(),nw=L.filter(l=>!S.L.has(l)),real=nw.filter(l=>!S.N.has(NM(l))),gone=[...S.L].filter(l=>!c.has(l)&&!nw.some(x=>NM(x)==NM(l)));
+const st=ST(S.e),chg=S.e&&S.e.isConnected&&st!==S.st?st||'enabled':'',dl=R!==S.R?(R?'dialog opened: '+HD(R):'dialog closed'):'';
+return {nw,gone,real:real.length||gone.length,dl,chg,url:location.href!==S.url?location.href:'',busy:LOADERS()>S.b||nw.some(l=>BUSY.test(l))}};
+"""
+SIG = 'START(typeof e=="undefined"?null:e);'
+CODE_RE = r'/(security|verification|confirmation) code|enter the (\d+[- ]digit )?code|code (we|was) sent/i'
+CODE_MSG = '\n== EMAIL/SMS CODE NEEDED: ask the user for the code'
+
+
+def probe(code):
+    """One quick look at the page; '' while it is navigating (never an error)."""
+    try:
+        out = ext('eval', code=code) if xbg() else osa('js', code, soft=True)
+    except ExtDown:
+        raise
+    except RuntimeError:
+        return ''
+    return '' if out in ('missing value', 'timeout') or out.startswith('ERR') else out
+
+
+READY = """(()=>{const b=document.body,nv=performance.getEntriesByType("navigation")[0],blank=location.href=="about:blank"||document.readyState=="loading"&&!(nv&&nv.responseStart);if(!blank&&(!b||document.readyState=="loading"))return "";const t=((b||{}).innerText||"").trim();
+return [blank?"complete":document.readyState,blank||/^(loading|please wait).{0,20}$/i.test(t)?0:t.length+b.querySelectorAll("input,button,canvas,img,svg,video,iframe").length,document.getElementsByTagName("*").length,location.href].join("|")})()"""
+
+
+def ready(limit=2.5, quiet=0.15, total=20):
+    """Wait until the page has content and stops changing, so the next read is never of a half-loaded page."""
+    t0 = time.time()
+    seen, last, since = 0, None, t0
+    while True:
+        s, now = probe(READY), time.time()
         if s:
-            time.sleep(0.6)
-            code = js('/(security|verification|confirmation) code|enter the (\\d+[- ]digit )?code|code (we|was) sent/i.test(document.body.innerText)', soft=True) == 'true'
-            return '%s → %s%s' % (msg, 'navigating' if s == 'missing value' else s, '\n== EMAIL/SMS CODE NEEDED: ask the user for the code' if code else '')
-    return msg + ' → no change yet'
+            seen = seen or now
+            if s != last:
+                last, since = s, now
+            st, n = s.split('|')[:2]
+            if now - since >= (quiet if n != '0' else 1 if st == 'complete' else 99) or now - seen > (limit if n != '0' else 2 * limit):
+                return True
+        elif now - t0 > total:
+            return False
+        time.sleep(0.03)
 
 
-SIG = 'window.__gtSig=location.href+"|"+document.getElementsByTagName("*").length;'
+def landed(msg):
+    ok = ready()
+    s = probe('document.title.slice(0,70)+" | "+location.href.slice(0,150)+(%s.test((document.body||{}).innerText||"")?"\\u0001":"")' % CODE_RE)
+    return '%s → navigated: %s%s%s' % (msg, s.rstrip('\x01') or '(still loading)', '' if ok else ' (still loading)', CODE_MSG if s.endswith('\x01') else '')
+
+
+def settle(msg, q=''):
+    """After an action: watch the page live and report what it did (navigation, dialog, new text)."""
+    if not msg.startswith(('clicked', 'chosen', 'real click', 'enter pressed', 'keys sent')):
+        return msg
+    t0, first, d, seen = time.time(), 0, None, -1
+    while True:
+        s, now = probe('(()=>{const S=window.__gtS;return S?[S.n,Math.round(performance.now()-S.t),S.leave,location.href!==S.url?1:0].join("|"):"nav"})()'), time.time()
+        if s in ('', 'nav'):
+            return landed(msg)
+        n, still, leave, moved = [int(x) for x in s.split('|')]
+        if leave:
+            # the browser is fetching the next page (or a download)
+            if now - t0 > 12:
+                return msg + ' → navigating, but the new page has not answered yet (slow site, or a download)'
+        elif n or moved:
+            first = first or now
+            if n != seen and (still >= 120 or now - first > 1):
+                seen = n
+                try:
+                    d = json.loads(probe('(()=>{const BACKING=2;%s;%sreturn JSON.stringify(DIFF())})()' % (DEEP, WATCH)) or 'null')
+                except ValueError:
+                    d = None
+            if d and not d['busy'] and (d['real'] or d['dl'] or d['chg'] or d['url']):
+                break
+            # only cosmetic changes so far (ripples, clocks) or a spinner: the real result may still be on its way
+            if now - t0 > (6 if d and d['busy'] else 1):
+                break
+        elif now - t0 > 1:
+            break
+        time.sleep(0.03)
+    if not d or not (d['nw'] or d['gone'] or d['dl'] or d['chg'] or d['url']):
+        if seen >= 0:
+            return msg + ' → page changed (nothing new to read)'
+        return msg + ' → no change yet' + (' (if it stays so, the site ignores scripted clicks: b rclick %s)' % q if q and xin() and msg.startswith('clicked') else '')
+    return msg + ' → page changed' + changes(d)
+
+
+def cut(lines, room):
+    out = ''
+    for k, l in enumerate(lines):
+        if len(out) + len(l[:120]) > room and out:
+            return out + ' (+%d more)' % (len(lines) - k)
+        out += (' | ' if out else '') + l[:120]
+    return out
+
+
+def changes(d):
+    nw, o = [l for l in d['nw'] if l != d['dl'][15:]], []
+    if d['url']:
+        o.append('url: ' + d['url'][:150])
+    if d['dl']:
+        o.append(d['dl'])
+    if d['chg']:
+        o.append('now ' + d['chg'])
+    if nw:
+        o.append('new: ' + cut(nw, 400))
+    if d['gone'] and not d['url']:
+        o.append('gone: ' + cut(d['gone'], 100))
+    if d['busy']:
+        o.append('(still loading)')
+    code = any(re.search(CODE_RE[1:-2], l, re.I) for l in d['nw'])
+    return ''.join('\n  ' + x for x in o) + (CODE_MSG if code else '')
+
+
+def watch(sec, until=''):
+    """Stream what changes on the page, one line per change, until SEC runs out or UNTIL shows up."""
+    end, url = time.time() + sec, ''
+    page(WATCH + 'START(null);return 1')
+    while time.time() < end:
+        s = probe('(()=>{const S=window.__gtS;return S?[S.n,Math.round(performance.now()-S.t)].join("|"):"nav"})()')
+        out = ''
+        if s in ('', 'nav'):
+            ready()
+            out = 'navigated: ' + probe('document.title.slice(0,70)+" | "+location.href.slice(0,150)')
+            page(WATCH + 'START(null);return 1')
+        elif not s.startswith('0|') and int(s.split('|')[1]) >= 120 or int(s.split('|')[0]) > 400:
+            r = probe('(()=>{const BACKING=2;%s;%sconst d=DIFF();START(null);return JSON.stringify(d)})()' % (DEEP, WATCH))
+            if r:
+                out = changes(json.loads(r)).strip().replace('\n  ', ' ; ')
+        if out:
+            print(time.strftime('%H:%M:%S ') + out, flush=True)
+            if until and until.lower() in out.lower():
+                return
+        time.sleep(0.1)
+    if until:
+        sys.exit('timeout: "%s" did not show up in %gs' % (until, sec))
 
 
 def bg_new():
@@ -686,8 +924,9 @@ def bg_nav(c, arg, retry=True):
             st = 'complete'
         if st in ('interactive', 'complete') or (st in ('old', 'spa') and url and time.time() - t0 > 12):
             break
-        time.sleep(0.25)
+        time.sleep(0.03)
     if st not in ('old', 'spa'):
+        ready()
         print('ok')
     elif st == 'spa':
         print('ok (in-app navigation)')
@@ -711,7 +950,7 @@ USAGE = '''commands:
  fill N|LABEL VALUE  set value           type [N|LABEL] VALUE  real keyboard (no target = focused element)
  tags N|LABEL a,b,c  tag/chip inputs: types each tag + Enter (dev.to, Medium)
  select N|LABEL OPT | check N|LABEL [on|off] | hover N|TEXT | enter N|LABEL
- pick N|LABEL TEXT   choose in a react-select combobox (Greenhouse/Lever/Ashby), bg-safe
+ pick N|LABEL TEXT   choose in any dropdown/autocomplete: react-select, select2, jQuery UI, Material, button menus
  choose QUESTION OPTION   tick the radio/checkbox OPTION under QUESTION, verifies it stuck
  key COMBO           real keys: enter, esc, tab, cmd+a, cmd+shift+t, down...
  scroll down|up|top|bottom|N|TEXT
@@ -731,9 +970,14 @@ USAGE = '''commands:
  li job ID | li apply ID [CVNAME|/path/cv.pdf] | li review      job summary / start Easy Apply to the questions / compact review
  close mine          close the tabs b opened in your window (front mode)
  save N|TEXT|URL OUT download an image/link/canvas (with your login) to a file
+ pdf OUT.pdf [screen]            print the page to PDF, no dialog (screen = screen styles)
+ submit N|TEXT       submit that button's form without a click (sites that ignore clicks). Final action: same guards
+ watch [SEC] [TEXT]  live view: prints each change on the page as it happens; stops when TEXT shows up
+ sleep SEC           pause (no need for until false)
  gpt image @prompt.txt OUT.png   ChatGPT: send prompt, wait, save the generated image full size
  yt pin VIDEO_ID COMMENT_ID      pin a comment on your video
- fb "note" | stats   report a GhostTab problem/idea | per-command speed and errors
+ fb "note" | fb list [N] | stats   report a GhostTab problem/idea | per-command speed and errors
+ exit codes: a failed action prints to stderr and exits 1, so && chains and b do stop at it
  safety: Submit/Send/Pay/Apply clicks need exact text or a number (--final to allow fuzzy); refused if the page
          already says submitted or the dialog changed since b form/el (--force); every final click goes to submits.log
          rclick/type/key/rupload refuse if you switched tab/site since b's last command (b url to accept, or --force)
@@ -745,7 +989,13 @@ USAGE = '''commands:
 LOG = os.path.join(HERE, 'activity.log')
 MINE = os.path.join(HERE, '.mine-' + APP.split()[0].lower())
 ACTS = {'tags', 'go', 'open', 'back', 'reload', 'close', 'tab', 'click', 'rclick', 'fill', 'type', 'select', 'check', 'enter',
-        'key', 'upload', 'drop', 'rupload', 'clickat', 'rclickat', 'scroll', 'hover', 'js', 'bg', 'pick', 'choose', 'fillform'}
+        'key', 'upload', 'drop', 'rupload', 'clickat', 'rclickat', 'scroll', 'hover', 'js', 'bg', 'pick', 'choose', 'fillform', 'submit'}
+VERSION = '1.8'
+NEED = {'click': (1, 'N|TEXT'), 'rclick': (1, 'N|TEXT'), 'submit': (1, 'N|TEXT'), 'fill': (2, 'N|LABEL VALUE   ("" clears it)'), 'type': (1, '[N|LABEL] VALUE'), 'tags': (2, 'N|LABEL a,b,c'),
+        'select': (2, 'N|LABEL OPTION'), 'pick': (2, 'N|LABEL TEXT'), 'choose': (2, 'QUESTION OPTION'), 'check': (1, 'N|LABEL [on|off]'), 'hover': (1, 'N|TEXT'), 'enter': (1, 'N|LABEL'),
+        'go': (1, 'URL'), 'open': (1, 'URL'), 'tab': (1, 'N'), 'find': (1, 'TEXT'), 'key': (1, 'COMBO'), 'until': (1, "'JS'|url~PART|text TEXT|gone TEXT [sec]"), 'wait': (1, 'TEXT [sec]'),
+        'sleep': (1, 'SEC'), 'js': (1, 'CODE'), 'upload': (1, 'N|LABEL|- /path'), 'drop': (2, 'N|TEXT /path'), 'rupload': (2, 'N|LABEL /path'), 'save': (2, 'N|TEXT|URL OUT'), 'pdf': (1, 'OUT.pdf [screen]'),
+        'clickat': (2, 'X Y'), 'rclickat': (2, 'X Y'), 'fillform': (1, '@answers.json'), 'li': (1, 'jobs|job|apply|review ...'), 'fb': (1, '"what went wrong or could be faster" | list [N]')}
 ALIAS = {'t': 'tail', 'x': 'text', 'e': 'el', 'c': 'click', 'f': 'fill', 'g': 'go', 'o': 'open', 'u': 'url',
          'k': 'key', 's': 'scroll', 'w': 'wait', 'up': 'upload'}
 REST = ('fill', 'type', 'select', 'pick', 'choose', 'hover', 'check')
@@ -790,10 +1040,14 @@ inner.forEach(x=>{const [q,a]=[...x.children].filter(y=>txt(y)).map(txt);if(cont
 return 'CV: '+(cv.join(', ')||'none shown')+(!sel.length&&cv.length>1?' (could not tell which is selected)':'')+'\n'+(out.slice(0,60).join('\n')||'(no Q→A pairs found; b t 1500)')"""
 
 
+LI_JOB = '(m=>document.querySelector("h1")||/About the job|No longer accepting applications/i.test(m.innerText))(document.querySelector("main")||document.body)'
+LI_OUT = '!!document.querySelector("a[href*=\\"linkedin.com/login\\"],a[href*=\\"/signup\\"]")&&/Join now|Sign in/i.test(document.body.innerText)'
+
+
 def li(a):
     if a[1] == 'job':
         main(['go', 'https://www.linkedin.com/jobs/view/%s/' % a[2]])
-        js_until('document.querySelector("h1")', 15)
+        js_until(LI_JOB, 15)
         print(js(r'''(()=>{const T=s=>(s||'').replace(/\n{2,}/g,'\n').trim();const t=(document.querySelector('main')||document.body).innerText;const h=document.querySelector('h1');
 const i=Math.max(0,h?t.indexOf(h.innerText.trim()):0);const j=t.search(/About the job/i);
 const ea=[...document.querySelectorAll('button,a')].some(b=>/easy apply/i.test(b.innerText||b.getAttribute('aria-label')||''));
@@ -821,7 +1075,9 @@ return T(t.slice(i,j>i?Math.min(j,i+500):i+500))+'\nEasy Apply: '+(ea?'yes':'no'
         url += '&f_AL=true'
     url += '&f_TPR=r%d' % (int(kv.get('days', 30)) * 86400)
     main(['go', url])
-    js_until('location.href.includes(%s)&&document.querySelectorAll(' % json.dumps('geoId=%s' % geo if geo else 'keywords=') + '"[componentkey^=\'job-card-component-ref-\'],[data-job-id],[data-occludable-job-id]").length', 15)
+    js_until('location.href.includes(%s)&&document.querySelectorAll(' % json.dumps('geoId=%s' % geo if geo else 'keywords=') + '"[componentkey^=\'job-card-component-ref-\'],[data-job-id],[data-occludable-job-id]").length||' + LI_OUT, 15)
+    if js(LI_OUT) == 'true':
+        sys.exit('ERR LinkedIn is signed out in %s: use the browser he is signed in to, or ask him to sign in' % APP)
     print(js(r'''(()=>{const seen=new Set(),out=[];let ap=0;document.querySelectorAll("[componentkey^='job-card-component-ref-'],[data-job-id],[data-occludable-job-id]").forEach(c=>{
 const id=(c.getAttribute('componentkey')||'').replace('job-card-component-ref-','')||c.getAttribute('data-job-id')||c.getAttribute('data-occludable-job-id');
 if(!id||seen.has(id))return;seen.add(id);const L=[...new Set((c.innerText||'').split('\n').map(s=>s.trim()).filter(s=>s&&!/^(Promoted|Viewed|Saved|·)$/.test(s)))];
@@ -832,7 +1088,7 @@ out.push(id+' | '+L.slice(0,6).join(' | ').slice(0,220))});return (out.join('\n'
 def li_apply(jid, cv):
     """Open the job, start/continue Easy Apply, pick the saved CV, press Next through the plain pages; stop at questions or review."""
     main(['go', 'https://www.linkedin.com/jobs/view/%s/' % jid])
-    js_until('document.querySelector("h1")', 15)
+    js_until(LI_JOB, 15)
     st = page(r"""const m=document.querySelector('main')||document.body;
 let top=document.querySelector('h1');for(let i=0;top&&i<5;i++)top=top.parentElement;if(stat(top||m))return 'ALREADY';
 const b=deep(document,0,0,[]).map(x=>x[0]).filter(e=>e.matches&&e.matches('button,a,[role=button]')&&vis(e)&&/^(easy apply|continue)\b/i.test(lab(e))&&!e.closest('[role=dialog],nav,header'));
@@ -845,11 +1101,12 @@ if(!b.length)return 'NOBUTTON';b[0].click();return lab(b[0])""")
     js_until('(()=>{%s;return scope()})()' % DEEP.replace('BACKING', '2'), 10)
     picked, last, retried = False, '', False
     for _ in range(10):
-        end = time.time() + 5
+        t0 = time.time()
         while True:
-            time.sleep(0.5)
+            time.sleep(0.15)
             s = json.loads(page(SCAN + ';' + LISTEP))
-            if s['next'] or s['pr'] or s['review'] or s['cont'] or s['done'] or s['limit'] or time.time() > end:
+            # right after Next the old page is still there: give it 2s to turn before calling it stuck
+            if (s['next'] or s['pr'] or s['review'] or s['cont'] or s['done'] or s['limit']) and (s['sig'] != last or time.time() - t0 > 2) or time.time() - t0 > 5:
                 break
         if not s['dlg']:
             print('Easy Apply dialog did not open (b t 600)')
@@ -981,7 +1238,7 @@ L.forEach((l,i)=>{if(l)document.execCommand('insertText',false,l);if(i<L.length-
     js_until(GPT_BUSY, 20)
     new = []
     while time.time() - t0 < 300:
-        time.sleep(3)
+        time.sleep(1)
         pump()
         busy = js(GPT_BUSY) == 'true'
         new = [u for u in json.loads(js(GPT_IMGS)) if u not in before]
@@ -1142,13 +1399,25 @@ def pump():
             pass
 
 
+class Pace:
+    """Look often while the page is light, less often when a look is expensive; force a frame once a second."""
+    def __init__(self):
+        self.t, self.shot = time.time(), time.time()
+
+    def wait(self):
+        time.sleep(min(0.5, max(0.08, 3 * (time.time() - self.t))))
+        if time.time() - self.shot > 1:
+            pump()
+            self.shot = time.time()
+        self.t = time.time()
+
+
 def js_until(cond, sec):
-    end = time.time() + sec
+    end, pace = time.time() + sec, Pace()
     while time.time() < end:
-        pump()
         if js('!!(%s)' % cond, soft=True) == 'true':
             return True
-        time.sleep(0.5)
+        pace.wait()
     return False
 
 
@@ -1160,31 +1429,43 @@ def main(a=None):
         import shlex
         lex = shlex.shlex(' '.join(a[1:]), posix=True, punctuation_chars=';')
         lex.whitespace_split = True
-        step = []
+        step, done = [], 0
         for tok in list(lex) + [';']:
             if tok == ';':
                 if step:
-                    main(step)
-                    if step[0] in ('go', 'g', 'open', 'o', 'enter'):
-                        time.sleep(0.8)
+                    done += 1
+                    try:
+                        main(list(step))
+                    except SystemExit as e:
+                        if e.code not in (None, 0):
+                            sys.exit('%s\n(b do stopped at step %d: %s; later steps did not run)' % (e.code, done, ' '.join(step)[:80]))
                 step = []
             else:
                 step.append(tok)
         return
-    c = a[0] = ALIAS.get(a[0], a[0])
-    CMD[0] = c
-    global TIMEOUT
-    if c in ('click', 'rclick') and 'B_TIMEOUT' not in os.environ:
-        TIMEOUT = 90
     FLAGS['FIN_OK'] = '--final' in a
     FLAGS['FORCE'] = '--force' in a
     front = '--front' in a or os.environ.get('B_FRONT')
-    a = [x for x in a if x not in ('--final', '--force', '--front')]
+    a = [x for x in a if x not in ('--final', '--force', '--front')] or ['help']
+    c = a[0] = ALIAS.get(a[0], a[0])
+    CMD[0] = c
+    if c in ('help', '-h', '--help'):
+        print(USAGE)
+        return
+    if c in ('version', '--version'):
+        print('GhostTab ' + VERSION)
+        return
+    n, how = NEED.get(c, (0, ''))
+    if len(a) <= n or (n and not a[1].strip()):
+        sys.exit('usage: b %s %s   (an argument is missing or empty; empty shell variable?)' % (c, how))
+    global TIMEOUT
+    if c in ('click', 'rclick') and 'B_TIMEOUT' not in os.environ:
+        TIMEOUT = 90
     if not bgwin() and not front and c in ACTS - {'bg', 'js'} | {'li', 'gpt', 'yt', 'save'} and a[1:2] != ['mine']:
         sys.exit('bg mode is off, so this would act on the tab the user is looking at. Run b bg on first '
                  '(or add --front only if the user asked you to use their visible tab)')
     run(c, a)
-    if c in ACTS and xin():
+    if c in ACTS - {'bg'} and xin():  # asking after bg close would open a new blank tab
         try:
             d = ext('dialogs', timeout=3)
             if d and d != '[]':
@@ -1198,6 +1479,9 @@ def main(a=None):
 def run(c, a):
     if c in REST and len(a) > 3:
         a = a[:2] + [' '.join(a[2:])]
+    if c == 'fb' and a[1:2] == ['list']:
+        print(''.join(open(FEEDBACK).readlines()[-(int(a[2]) if len(a) > 2 else 20):]) if os.path.exists(FEEDBACK) else 'no feedback yet')
+        return
     if c == 'fb':
         with open(FEEDBACK, 'a') as fh:
             fh.write('%s | %s | %s\n' % (time.strftime('%Y-%m-%d %H:%M'), os.path.basename(os.getcwd()), ' '.join(a[1:])))
@@ -1276,7 +1560,7 @@ def run(c, a):
             sl = '%d,%d' % ((nums[0] if nums else 0), (nums[0] if nums else 0) + (nums[1] if len(nums) > 1 else 3000))
         else:
             sl = '-%d' % (nums[0] if nums else 2500)
-        print(page(r'''window.__gtAll=ALL;const R=scope();window.__gtAll=false;let r=R||document.querySelector("main")||document.body,hid=[];
+        print(page(r'''window.__gtAll=ALL;const R=scope();window.__gtAll=false;let r=R||document.querySelector("main")||document.body,hid=[];if(!r)return "(page still loading, no content yet: b until 'document.body')";
 if(MAIN&&!R){hid=[...r.querySelectorAll('header,nav,footer,aside,[role=navigation],[role=banner],[role=contentinfo],[role=complementary]')];hid.forEach(e=>{e.__d=e.style.display;e.style.display='none'})}
 let t;try{t=itext(r)}finally{hid.forEach(e=>e.style.display=e.__d)}return (R?'[dialog only; b %s all = page]\n':'')+t.replace(/\n{3,}/g,"\n\n").slice(%s)''' % (c, sl),
                    ALL='all' in flags, MAIN=bool(flags & {'-m', '--main', 'main'})))
@@ -1324,7 +1608,7 @@ let t;try{t=itext(r)}finally{hid.forEach(e=>e.style.display=e.__d)}return (R?'[d
             a[2] = open(os.path.expanduser(a[2][1:])).read().strip()
         v = json.dumps(a[2] if len(a) > 2 else '')
         body = {
-            'click': FINAL + ';' + SIG + 'e.scrollIntoView({block:"center"});e.click();return "clicked: "+lab(e).slice(0,60)+(FIN?" |FIN| "+FIN:"")',
+            'click': FINAL + ';' + WATCH + SIG + 'e.scrollIntoView({block:"center"});e.click();return "clicked: "+lab(e).slice(0,60)+(FIN?" |FIN| "+FIN:"")',
             'hover': 'e.scrollIntoView({block:"center"});["pointerover","mouseover","mouseenter","pointermove","mousemove"].forEach(t=>e.dispatchEvent(new MouseEvent(t,{bubbles:true})));return "hovered: "+lab(e).slice(0,60)',
             'fill': '''const v=%s;if(!e.matches(FIELD)&&!e.isContentEditable){const c=ctlOf(e);if(c)e=c}if(!(e.matches('input,textarea')&&!isBox(e)&&e.type!='file')&&!e.isContentEditable)return "not a text field: "+e.tagName.toLowerCase()+" "+lab(e).slice(0,50)+" (use b form for field numbers)";if(e.readOnly||e.disabled)return "field is read-only/disabled: "+flab(e).slice(0,50);if(e.matches('input[aria-autocomplete=list],[class*=select__input] input,input[class*=select__input]'))return "USEPICK";e.focus();
 if(e.isContentEditable){document.execCommand("selectAll");
@@ -1333,8 +1617,9 @@ const pe=new ClipboardEvent("paste",{clipboardData:dt,bubbles:true,cancelable:tr
 if(!pe.defaultPrevented){const L=v.split("\\n");L.forEach((l,i)=>{if(l)document.execCommand("insertText",false,l);if(i<L.length-1)document.execCommand("insertParagraph")})}}
 else{const p=e.tagName=="TEXTAREA"?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(p,"value").set.call(e,v);
 e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}))}
-const fv=e.isContentEditable?null:e.value;return "filled "+e.tagName.toLowerCase()+" \\""+flab(e).slice(0,40)+"\\" ("+v.length+" chars)"+(fv!==null&&fv!==v?" → now "+JSON.stringify(fv.slice(0,60)):"")''' % v,
-            'select': '''const v=%s;if(e.tagName=="LABEL"&&e.control)e=e.control;if(!e.options)return "not a <select>; for comboboxes use pick, else click to open then click the option";
+let nt="";if(!e.isContentEditable){if(v&&!e.value){Object.getOwnPropertyDescriptor(e.tagName=="TEXTAREA"?HTMLTextAreaElement.prototype:HTMLInputElement.prototype,"value").set.call(e,v);nt=" (the site's own check cleared it; set again without events)"}
+if(e.type!="password"&&e.validity&&!e.validity.valid)nt+=" (INVALID: "+e.validationMessage+")"}const fv=e.isContentEditable||e.type=="password"?null:e.value;return "filled "+e.tagName.toLowerCase()+" \\""+flab(e).slice(0,40)+"\\" ("+v.length+" chars)"+(fv!==null&&fv!==v?" → now "+JSON.stringify(fv.slice(0,60)):"")+nt''' % v,
+            'select': '''const v=%s;if(e.tagName=="LABEL"&&e.control)e=e.control;if(!e.options){let h=null;for(let p=e,i=0;p&&i<3&&!h;i++,p=p.parentElement){const l=p.querySelectorAll("select");if(l.length==1)h=l[0];if(l.length>1)break}if(!h)return "USEPICK";e=h}
 const o=[...e.options].find(o=>o.text.trim().toLowerCase()==v.toLowerCase())||[...e.options].find(o=>o.text.trim().toLowerCase().includes(v.toLowerCase()));
 if(!o)return "no option; have: "+[...e.options].map(o=>o.text.trim()).join(", ");e.value=o.value;e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}));return "selected "+o.text.trim()+" in \\""+flab(e).slice(0,40)+"\\""''' % v,
             'check': '''const v=%s;if(!isBoxy(e)){const l=e.closest('label');e=(l&&l.control)||(e.tagName=="LABEL"&&e.control)||ctlOf(e)||e.closest('[role=checkbox]')||e}
@@ -1342,25 +1627,32 @@ if(!isBoxy(e))return "not a checkbox: "+lab(e).slice(0,50);const st=()=>e.tagNam
 const want=v?/^(on|true|yes|1|x)$/i.test(v):!st();if(st()!==want)e.click();
 if(st()!==want&&e.tagName=="INPUT"){Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"checked").set.call(e,want);["click","input","change"].forEach(t=>e.dispatchEvent(new Event(t,{bubbles:true})))}
 return (st()===want?"checked=":"NOT changed, checked=")+st()+" ("+(ques(e)||lab(e)).slice(0,50)+")"''' % v,
-            'enter': '''e.focus();["keydown","keypress","keyup"].forEach(t=>e.dispatchEvent(new KeyboardEvent(t,{key:"Enter",code:"Enter",keyCode:13,which:13,bubbles:true})));
+            'enter': WATCH + SIG + '''e.focus();["keydown","keypress","keyup"].forEach(t=>e.dispatchEvent(new KeyboardEvent(t,{key:"Enter",code:"Enter",keyCode:13,which:13,bubbles:true})));
 if(e.form&&e.form.requestSubmit)e.form.requestSubmit();return "enter pressed"''',
         }[c]
         out = fin_log(target(a[1], body, **(FLAGS if c == 'click' else {})))
         if out == 'USEPICK':
             return main(['pick', a[1], a[2]])
-        print(settle(out) if c == 'click' else out)
+        say(settle(out, a[1] if re.match(r'[\w #.-]+$', a[1]) else '') if c in ('click', 'enter') else out)
     elif c == 'pick':
         out = page(PICK, Q=a[1], V=a[2], PKM=PKM)
-        if out.startswith('NOMATCH') or out == 'EVENTS':
+        opened = out == 'OPEN'
+        if opened:
+            # a button or div dropdown: open it, then choose from the options that show up
+            tclick('return window.__gtEl')
+        if out.startswith('NOMATCH') or out in ('EVENTS', 'OPEN'):
             # options load as you type (async): type the text, then select once a match shows up
-            ev = out == 'EVENTS'
-            page(PKTYPE, V=a[2])
+            ev = out in ('EVENTS', 'OPEN')
+            if not opened:
+                page(PKTYPE, V=a[2])
             end = time.time() + 8
             out = 'NOMATCH'
             while out.startswith('NOMATCH') and time.time() < end:
-                time.sleep(0.4)
-                out = page(PKOPT if ev else 'return MW(PKM+";return pk("+JSON.stringify(V)+")")', V=a[2], PKM=PKM)
-        print(out)
+                time.sleep(0.1)
+                out = page(PKOPT if ev else 'return MW(PKM+";return pk("+JSON.stringify(V)+")")', V=a[2], PKM=PKM, OPENED=opened)
+            if out.startswith('NOMATCH'):
+                out = 'no option "%s" in %s' % (a[2], out[8:])
+        say(out)
     elif c == 'choose':
         u0 = js('location.href')
         out = page(CHOOSE, Q=a[1], O=a[2] if len(a) > 2 else '')
@@ -1369,13 +1661,19 @@ if(e.form&&e.form.requestSubmit)e.form.requestSubmit();return "enter pressed"'''
             if js('location.href', soft=True) != u0 or js('!!window.__ch', soft=True) != 'true':
                 out += ' → page moved on (the choice took effect)'
             elif js('(()=>{const e=window.__ch;return e.tagName=="INPUT"?e.checked:e.getAttribute("aria-checked")=="true"})()') != 'true':
-                out = out.replace('chosen', 'chosen but it un-checked itself (try b bg off + rclick)', 1)
-        print(out)
+                out = out.replace('chosen', 'chosen but it un-checked itself (try b rclick)', 1)
+        say(out)
     elif c == 'rclick':
         x, y = point(a[1], final=True)
         (x_click if xin() else real_click)(x, y, int(a[2]) if len(a) > 2 else 1)
         fin_log(' |FIN| ' + PENDING[0] if PENDING[0] else '')
-        print('real click at %d,%d' % (x, y))
+        out = 'real click at %d,%d' % (x, y)
+        if xin():
+            cov = js('window.__gtCov||""', soft=True) if out else ''
+            if cov and cov not in ('missing value', 'timeout'):
+                out += ' (WARNING: "%s" covers it and got the click)' % cov
+            out = settle(out)
+        print(out)
     elif c == 'type' and len(a) == 2:
         # no target: insert into whatever has focus (after b c / b js focus())
         if not xin():
@@ -1385,9 +1683,8 @@ if(e.form&&e.form.requestSubmit)e.form.requestSubmit();return "enter pressed"'''
     elif c == 'type':
         x, y = point(a[1])
         if xin():
-            x_click(x, y)
-            x_key('cmd+a')
-            ext('type', text=a[2])
+            print(x_type(x, y, a[2]))
+            return
         else:
             real_click(x, y)
             time.sleep(0.2)
@@ -1410,12 +1707,15 @@ if(e.form&&e.form.requestSubmit)e.form.requestSubmit();return "enter pressed"'''
     elif c == 'key' and xin():
         if not xbg():
             front_check()
+        ent = any(x.lower() in ('enter', 'return') for x in a[1:])
+        if ent:
+            page(WATCH + SIG + 'return 1')
         for combo in a[1:]:
             if combo.lower() in ('esc', 'escape') and js(ESC_POPUP) == 'popup':
                 print('closed the popup inside the dialog instead of Esc (Esc would close the dialog)')
                 continue
             x_key(combo)
-        print('keys sent')
+        print(settle('keys sent') if ent else 'keys sent')
     elif c == 'key':
         no_bg('key')
         front_check()
@@ -1438,14 +1738,14 @@ if(e.form&&e.form.requestSubmit)e.form.requestSubmit();return "enter pressed"'''
 if(p){const d={down:p.clientHeight*.8,up:-p.clientHeight*.8,top:-1e9,bottom:1e9}[%s];p.scrollBy(0,d!==undefined?d:%s)}return "scrolled"})()''' % (
                 code, json.dumps(w), w if w.lstrip('-').isdigit() else 0)))
         else:
-            print(target(w, 'e.scrollIntoView({block:"center"});return "scrolled to: "+lab(e).slice(0,60)'))
+            say(target(w, 'e.scrollIntoView({block:"center"});return "scrolled to: "+lab(e).slice(0,60)'))
     elif c in ('upload', 'drop'):
         if c == 'upload' and len(a) == 2:
             if os.path.isfile(os.path.expanduser(a[1])):
                 a = [c, '-', a[1]]
             else:
                 # a file already on the page (e.g. a saved resume): tick or click it by name
-                print(page(r'''const n=N.toLowerCase();const D=deep(scope()||document,0,0,[]).map(x=>x[0]).filter(e=>e.matches&&vis(e));
+                say(page(r'''const n=N.toLowerCase();const D=deep(scope()||document,0,0,[]).map(x=>x[0]).filter(e=>e.matches&&vis(e));
 const b=D.filter(e=>isBoxy(e)&&on(e).toLowerCase().includes(n))[0];if(b){const lb=b.labels&&b.labels[0];(lb||b).click();if(isBox(b)&&!b.checked)b.click();return 'selected '+on(b).slice(0,60)+(isBox(b)?' checked='+b.checked:'')}
 const t=D.filter(e=>!e.children.length&&T(e.innerText).toLowerCase().includes(n))[0];if(!t)return 'no saved file named "'+N+'" here (not at the resume/file step?) and no local file '+N;
 const c=t.closest('label,button,[role=radio],[role=button],[role=option],li,[tabindex]')||t;c.click();return 'clicked '+T(c.innerText).slice(0,60)''', N=a[1]))
@@ -1455,7 +1755,7 @@ const c=t.closest('label,button,[role=radio],[role=button],[role=option],li,[tab
             sys.exit('no such file: ' + path)
         t0 = time.time()
         if c == 'upload' and xbg():
-            print('%s in %.1fs' % (x_upload('' if a[1] == '-' else a[1], path), time.time() - t0))
+            say('%s in %.1fs' % (x_upload('' if a[1] == '-' else a[1], path), time.time() - t0))
             return
         name, mime = send_file(path)
         mk = 'const file=new File(window.__up,%s,{type:%s});window.__up=null;const dt=new DataTransfer();dt.items.add(file);' % (name, mime)
@@ -1467,10 +1767,10 @@ return "attached "+file.name+" ("+(file.size/1048576).toFixed(1)+" MB)"'''
 ["dragenter","dragover","drop"].forEach(t=>e.dispatchEvent(new DragEvent(t,o)));return "dropped "+file.name+" ("+(file.size/1048576).toFixed(1)+" MB)"'''
         q = a[1] if c == 'drop' or a[1] != '-' else ''
         out = target(q, body, STUB=STUB) if q else page('let e=null;' + body, STUB=STUB)
-        print('%s in %.1fs' % (out, time.time() - t0))
+        say('%s in %.1fs' % (out, time.time() - t0))
     elif c == 'rupload' and xbg():
         path = safe_path(a[2])
-        print(x_upload(a[1], path) if os.path.exists(path) else 'no such file: ' + path)
+        say(x_upload(a[1], path) if os.path.exists(path) else 'no such file: ' + path)
     elif c == 'rupload':
         no_bg('rupload')
         front_check()
@@ -1499,20 +1799,43 @@ return window.__cxlog.slice(-30).join("\\n")||"no logs yet"})()'''))
         elif cond in ('text', 'gone') and rest:
             cond = '%sdocument.body.innerText.toLowerCase().includes(%s)' % ('!' if cond == 'gone' else '', json.dumps(rest[0].lower()))
             rest = rest[1:]
-        if js_until(cond, float(rest[0]) if rest else 30):
-            print('ok')
-        else:
-            sys.exit('timeout')
+        sec = float(rest[0]) if rest else 30
+        if cond == 'false':  # used as a pause
+            time.sleep(sec)
+            print('waited %gs' % sec)
+            return
+        end, last, odd, pace = time.time() + sec, '', 0, Pace()
+        while True:
+            last = js('(()=>{try{return !!(%s)}catch(e){return "ERR: "+e.message}})()' % cond, soft=True)
+            if last == 'true':
+                print('ok')
+                return
+            odd = odd + 1 if last == 'missing value' else 0
+            if odd == 2:
+                sys.exit('ERR: the until condition is not valid JavaScript: ' + cond[:120])
+            if time.time() >= end:
+                break
+            pace.wait()
+        sys.exit('timeout after %gs%s; now at %s' % (sec, ', the condition fails with "%s"' % last[5:] if last.startswith('ERR') else '', js('location.href.slice(0,120)+" | "+document.title.slice(0,60)', soft=True)))
     elif c == 'wait':
-        q, end = a[1].lower(), time.time() + (float(a[2]) if len(a) > 2 else 15)
+        q, end, pace = a[1].lower(), time.time() + (float(a[2]) if len(a) > 2 else 15), Pace()
         while time.time() < end:
-            if q in js('document.body.innerText').lower():
+            if q in js('(document.body||{}).innerText||""').lower():
                 print('found')
                 return
-            time.sleep(1)
-        print('timeout')
+            pace.wait()
+        sys.exit('timeout')
+    elif c == 'watch':
+        rest = a[1:]
+        sec = float(rest.pop(0)) if rest and re.fullmatch(r'[0-9.]+', rest[0]) else 30
+        watch(sec, ' '.join(rest))
+    elif c == 'sleep':
+        time.sleep(float(a[1]))
     elif c == 'js':
-        print(user_js(a[1]))
+        out = user_js(a[1])
+        if out.startswith('ERR: '):
+            sys.exit(out)
+        print(out)
     elif c == 'li':
         li(a)
     elif c == 'save':
@@ -1527,6 +1850,19 @@ return window.__cxlog.slice(-30).join("\\n")||"no logs yet"})()'''))
         path, _ = capture()
         subprocess.run(['sips', '-Z', '1200', path, '--out', '/tmp/b-shot.png'], capture_output=True)
         print('/tmp/b-shot.png')
+    elif c == 'pdf':
+        import base64
+        if not xin():
+            sys.exit('pdf needs the GhostTab extension (b ext status)')
+        out = os.path.abspath(os.path.expanduser(a[1]))
+        data = base64.b64decode(ext('pdf', timeout=60, **({'media': 'screen'} if 'screen' in a[2:] else {})))
+        open(out, 'wb').write(data)
+        print('saved %s (%d KB)' % (out, len(data) // 1024))
+    elif c == 'submit':
+        # sites that ignore every click on their button (mql5): submit its form the way the browser would
+        body = FINAL.replace('fin=/^', 'fin=true||/^', 1) + ''';const f=e.form||e.closest("form");if(!f)return "not a form button: "+L.slice(0,50);if(!f.reportValidity()){const b=[...f.elements].find(x=>x.validity&&!x.validity.valid);return "NOT submitted, "+(b?flab(b)+": "+b.validationMessage:"the form is invalid")}
+''' + WATCH + SIG + '''f.requestSubmit(e.matches("button,input[type=submit],input[type=image]")&&e.type=="submit"?e:undefined);return "clicked: form submitted via "+L.slice(0,50)+" |FIN| "+FIN'''
+        say(settle(fin_log(target(a[1], body, **FLAGS))))
     elif c == 'ocr':
         path, box = capture()
         geo = json.loads(js('JSON.stringify([outerWidth,outerHeight,innerWidth,innerHeight,devicePixelRatio])'))
@@ -1548,14 +1884,15 @@ return window.__cxlog.slice(-30).join("\\n")||"no logs yet"})()'''))
             print('%d,%d %s' % ((px - ox) / z, (py - oy) / z, text))
     elif c == 'clickat':
         X, Y = float(a[1]), float(a[2])
-        print(settle(js('''(()=>{const e=document.elementFromPoint(%f,%f);if(!e)return "nothing there";%s
+        print(settle(page('''const e=document.elementFromPoint(%f,%f);if(!e)return "nothing there";%s
 ["pointerdown","mousedown","pointerup","mouseup"].forEach(t=>e.dispatchEvent(new MouseEvent(t,{bubbles:true,clientX:%f,clientY:%f})));e.click();
-return "clicked: "+(e.innerText||e.getAttribute("aria-label")||e.tagName).replace(/\\s+/g," ").trim().slice(0,60)})()''' % (X, Y, SIG, X, Y))))
+return "clicked: "+(e.innerText||e.getAttribute("aria-label")||e.tagName).replace(/\\s+/g," ").trim().slice(0,60)''' % (X, Y, WATCH + SIG, X, Y))))
     elif c == 'rclickat' and xin():
         if not xbg():
             front_check()
+        page(WATCH + SIG + 'return 1')
         x_click(float(a[1]), float(a[2]))
-        print('real click done')
+        print(settle('real click at %s,%s' % (a[1], a[2])))
     elif c == 'rclickat':
         no_bg('rclickat')
         front_check()
@@ -1635,7 +1972,7 @@ return "clicked: "+(e.innerText||e.getAttribute("aria-label")||e.tagName).replac
                 return
             print((''if xbg() else 'bg on (window %s)' % bgwin()) if bgwin() else 'bg off')
     else:
-        sys.exit(USAGE if c in ('help', '-h', '--help') else 'unknown command ' + c + '\n' + USAGE)
+        sys.exit('unknown command ' + c + '\n' + USAGE)
 
 
 STATS = os.path.join(HERE, 'stats.log')
@@ -1653,9 +1990,17 @@ def top():
     except SystemExit as e:
         err = '' if e.code in (None, 0) else str(e.code)
         raise
+    except ExtDown:
+        err = 'GhostTab extension not connected (is %s running with the extension on? b ext status)' % APP
+        sys.exit(err)
+    except RuntimeError as e:
+        err = 'extension: %s' % e
+        sys.exit(err + (' (it is an older build: b ext reload)' if 'unknown op' in err else ' (the page navigated; check b url)' if GONE.search(err) else ''))
     except Exception as e:
         err = '%s: %s' % (type(e).__name__, e)
-        raise
+        if os.environ.get('B_DEBUG'):
+            raise
+        sys.exit('b crashed: %s (details: B_DEBUG=1 b ...; please report it with b fb)' % err)
     finally:
         o = ''.join(out)
         if not err and re.search(r'(?m)^(not found|REFUSED|ERR|no such|ambiguous|timeout|page did not|not a |NOT |no (Easy|saved|file|form|jobs|dialog)|== STUCK)', o):

@@ -218,6 +218,7 @@ async function handle(m) {
     }
     case 'dialogs': { const x = D[tabId].dialogs || []; D[tabId].dialogs = []; return JSON.stringify(x); }
     case 'shot': return (await cdp(tabId, 'Page.captureScreenshot', {format: 'png'})).data;
+    case 'pdf': { await cdp(tabId, 'Emulation.setEmulatedMedia', {media: m.media || 'print'}); try { return (await cdp(tabId, 'Page.printToPDF', {printBackground: true, scale: m.scale || 1, preferCSSPageSize: !m.opts, ...(m.opts || {})})).data; } finally { await cdp(tabId, 'Emulation.setEmulatedMedia', {media: ''}); } }
   }
   throw new Error('unknown op ' + m.op);
 }

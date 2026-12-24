@@ -4,7 +4,8 @@ set -e
 cd "$(dirname "$0")"
 D="$HOME/.claude/skills/ghosttab"
 mkdir -p "$D"
-cp b.py SKILL.md ocr.swift "$D/"
+cp SKILL.md ocr.swift host.py "$D/"; cp -R ext "$D/"
+cp b.py "$D/.b.new" && mv "$D/.b.new" "$D/b.py"  # swap in one step: other sessions may be running it
 chmod +x "$D/b.py"
 xcrun swiftc -O "$D/ocr.swift" -o "$D/ocr"
 BIN=/opt/homebrew/bin; [ -d "$BIN" ] || BIN=/usr/local/bin

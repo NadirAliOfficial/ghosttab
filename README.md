@@ -51,7 +51,9 @@ Optional for real mouse/keyboard: System Settings → Privacy & Security → **A
 | `text [start] [len]` · `tail [len]` | read page text |
 | `el` · `find TEXT` | list / filter interactive elements (dialog-scoped when a modal is open) |
 | `form` · `fillform @answers.json` | dump / fill a whole form or dialog in one call |
-| `pick N\|LABEL TEXT` · `choose QUESTION OPTION` | react-select comboboxes · radio/checkbox questions |
+| `pick N\|LABEL TEXT` · `choose QUESTION OPTION` | any dropdown/autocomplete (react-select, select2, jQuery UI, menus) · radio/checkbox questions |
+| `watch [SEC] [TEXT]` | live view without screenshots: prints each change on the page as it happens |
+| `submit N\|TEXT` · `pdf OUT.pdf` · `sleep SEC` | submit a form whose button ignores clicks · page to PDF · pause |
 | `click N\|TEXT` · `fill N\|LABEL VALUE` · `select` · `check` · `hover` · `enter` | act (JS, background-safe) |
 | `scroll down\|up\|top\|bottom\|PX\|TEXT` | page + main scroll panel |
 | `upload N\|LABEL\|- FILE` · `drop N\|TEXT FILE` | files/videos without dialogs |
@@ -83,7 +85,7 @@ Cross-origin iframes (payment fields, third-party sign-in) aren't readable — b
 
 ## Test
 ```bash
-tests/smoke.sh   # end-to-end in a background window
+tests/smoke.sh   # end-to-end in background tabs, groups in parallel (~15s); one group: tests/smoke.sh fields
 ```
 
 MIT © Nadir Ali
