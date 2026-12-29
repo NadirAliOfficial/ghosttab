@@ -79,6 +79,7 @@ With the extension, bg mode has its own hidden tabs: `open URL` (new hidden tab)
 - Long/multi-line text: write it to a file once, then `b fill N @file` (paragraphs handled).
 - Chain with `&&` so a failed step stops everything after it.
 - Prefer `b e | grep -i word` over printing whole element lists; read with small `b t`/`b x` slices.
+- `go` exits 1 with the reason when a site is down, does not answer, or is a page the browser protects (Chrome Web Store, error pages); the tab is never stuck, just `b go` elsewhere. "still has no text" = slow site: use the `until` it prints, don't reload.
 - `upload` may say "the page does not show the file name yet" or "only accepts ...": check before telling the user the file is attached.
 - If something stalls, check one cause at a time; don't re-run big extractions.
 - Video uploads may need the window visible: Chrome pauses video in minimized windows.

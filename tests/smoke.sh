@@ -144,6 +144,31 @@ ok "$(b x)" "Late content" live-page-settled
 b go "http://127.0.0.1:$PORT/a" >/dev/null
 ok "$(b enter Q | tr '\n' ' ')" "navigated: Page B" live-enter
 }
+x() { b js 1 >/dev/null 2>&1; /usr/bin/python3 -B -c "import sys,os;sys.path.insert(0,os.path.dirname(os.path.realpath(sys.argv[1])));import b;print(b.ext(sys.argv[2],**dict(a.split('=',1) for a in sys.argv[3:])))" "$(command -v b)" "$@"; }
+dead() { # a site that is down never reads as ok, and never jams the tab
+b go https://example.com >/dev/null
+ok "$(b go http://127.0.0.1:9/x 2>&1; echo "rc=$?")" "did not load" dead-site
+x detach >/dev/null
+ok "$(b go https://example.com; b url)" "https://example.com/ | Example" dead-recovers
+ok "$(b go chrome://version 2>&1)" "browser's own pages" browser-page-refused
+ok "$(b open https://example.org; b tabs | tr '\n' ' ')" "active: 2" open-second-tab
+}
+dead2() {
+b go https://example.com >/dev/null
+x nav url=chrome://version >/dev/null; sleep 1; x detach >/dev/null 2>&1
+ok "$(b text 2>&1; echo "rc=$?")" "may not touch.*b go URL" locked-page-explained
+ok "$(b go https://example.com; b url)" "https://example.com/ | Example" locked-page-recovers
+}
+dead3() {
+b go "http://127.0.0.1:$PORT/a" >/dev/null
+ok "$(B_TIMEOUT=3 b go "http://127.0.0.1:$PORT/hang" 2>&1)" "did not answer in 3s" hung-site
+ok "$(b url)" "about:blank" hung-site-does-not-jam
+b go "http://127.0.0.1:$PORT/a" >/dev/null
+ok "$(b go "http://127.0.0.1:$PORT/drip"; b text)" "First text" slow-files-text-usable
+b go "http://127.0.0.1:$PORT/a" >/dev/null
+ok "$(b reload; b click Next | tr '\n' ' ')" "navigated: Page B" reload-then-click
+ok "$(b back; b url)" "Page A" back
+}
 PORT=$((20000+RANDOM%20000))
 /usr/bin/python3 - $PORT <<'PY' &
 import http.server, sys, time
@@ -151,19 +176,29 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_GET(s):
         if s.path.startswith('/b'):
             time.sleep(2)  # a slow server: the click must not be reported as "no change"
-        body = ('<title>Page A</title><a href=/b>Next</a><form action=/b><input name=q placeholder=Q></form>' if s.path == '/a' else
+        if s.path in ('/hang', '/slow.js'):
+            time.sleep(25)
+        body = '<title>Drip</title><p>First text</p><script src=/slow.js></script>'.encode() if s.path == '/drip' else ('<title>Page A</title><a href=/b>Next</a><form action=/b><input name=q placeholder=Q></form>' if s.path == '/a' else
                 '<title>Page B</title><p id=o></p><script>setTimeout(()=>o.textContent="Late content",100)</script>').encode()
         s.send_response(200); s.send_header('Content-Type', 'text/html'); s.end_headers(); s.wfile.write(body)
     def log_message(s, *a): pass
 http.server.ThreadingHTTPServer(('127.0.0.1', int(sys.argv[1])), H).serve_forever()
 PY
 SRV=$!; trap 'kill $SRV 2>/dev/null' EXIT
-G=${*:-basics dialogs inputs popups until_ errors fields dropdowns live live2 live3}
+# the tab the user is looking at: it must be the same before and after
+front() { /usr/bin/python3 - "$HOME/.ghosttab/$([ "$BROWSER" = brave ] && echo brave || echo chrome).sock" <<'PY'
+import json, socket, sys
+s = socket.socket(socket.AF_UNIX); s.settimeout(5); s.connect(sys.argv[1]); s.sendall(b'{"op":"state","bg":false,"s":"front"}\n')
+print(json.loads(json.loads(s.makefile().readline())['r'])['url'])
+PY
+}
+FRONT=$(front)
+G=${*:-basics dialogs inputs popups until_ errors fields dropdowns live live2 live3 dead dead2 dead3}
 for g in $G; do
   ( export B_SESSION="smoke-$g-$$" B_NAME="smoke $g"; b bg on >/dev/null; $g; b bg close >/dev/null ) >"$T/$g.out" 2>&1 &
   PIDS="$PIDS $!"
 done
 wait $PIDS
-for g in $G; do cat "$T/$g.out"; done | tee "$T/all"
+{ for g in $G; do cat "$T/$g.out"; done; ok "$([ "$(front)" = "$FRONT" ] && echo same || echo "was $FRONT")" "^same$" your-tab-untouched; } | tee "$T/all"
 echo "$(grep -c ^PASS "$T/all") passed, $(grep -c ^FAIL "$T/all") failed"
 ! grep -qv ^PASS "$T/all"; R=$?; rm -rf "$T"; exit $R

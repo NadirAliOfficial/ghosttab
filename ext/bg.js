@@ -13,7 +13,19 @@ function connect() {
 connect();
 chrome.runtime.onStartup.addListener(() => {});
 
-const cdp = (tabId, m, p) => chrome.debugger.sendCommand({tabId}, m, p || {});
+const cdp = async (tabId, m, p) => {
+  const d = D[tabId] || {};
+  d.busy = (d.busy || 0) + 1;
+  try { return await chrome.debugger.sendCommand({tabId}, m, p || {}); } finally { d.busy--; }
+};
+function idle(tabId) {
+  const d = D[tabId];
+  if (!d) return;
+  clearTimeout(d.timer);
+  // never let go in the middle of a command
+  d.timer = setTimeout(() => D[tabId] && D[tabId].busy ? idle(tabId) : detach(tabId), IDLE);
+}
+const detach = tabId => chrome.debugger.detach({tabId}).catch(() => {}).finally(() => delete D[tabId]);
 
 async function attach(tabId) {
   if (!D[tabId]) {
@@ -23,8 +35,7 @@ async function attach(tabId) {
     await cdp(tabId, 'Page.enable');
     await cdp(tabId, 'Emulation.setFocusEmulationEnabled', {enabled: true}).catch(() => {});
   }
-  clearTimeout(D[tabId].timer);
-  D[tabId].timer = setTimeout(() => chrome.debugger.detach({tabId}).catch(() => {}).finally(() => delete D[tabId]), IDLE);
+  idle(tabId);
 }
 chrome.debugger.onDetach.addListener(s => { if (D[s.tabId]) clearTimeout(D[s.tabId].timer); delete D[s.tabId]; });
 chrome.debugger.onEvent.addListener(async (s, m, p) => {
@@ -161,7 +172,17 @@ async function handle(m) {
     }
   }
   const tabId = m.bg ? await ghost(m) : await front();
-  if (m.op === 'nav') { await chrome.tabs.update(tabId, {url: m.url}); return 'ok'; }
+  // these work without touching the page, so they also work on error pages and while a site hangs
+  if (m.op === 'state') { const t = await chrome.tabs.get(tabId); return JSON.stringify({status: t.status, url: t.url, pending: t.pendingUrl || '', title: t.title}); }
+  if ((m.op === 'nav' || m.op === 'stop') && !m.bg) throw new Error('refused: this would move the tab the user is looking at');
+  if (m.op === 'nav') {
+    if (m.how === 'reload') await chrome.tabs.reload(tabId);
+    else if (m.how === 'back') await chrome.tabs.goBack(tabId);
+    else await chrome.tabs.update(tabId, {url: m.url});
+    return 'ok';
+  }
+  if (m.op === 'detach') { await detach(tabId); return 'ok'; }
+  if (m.op === 'stop') { await chrome.tabs.update(tabId, {url: 'about:blank'}); return 'ok'; }  // the only thing that cancels a hung navigation
   await attach(tabId);
   switch (m.op) {
     case 'eval': {

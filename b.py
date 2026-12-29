@@ -247,12 +247,36 @@ BGFILE = os.path.join(HERE, '.bgwin-' + APP.split()[0].lower())
 CMD = ['']
 
 
+MODE = [None]  # background mode is read once per command: it must never flip to the user's visible tab halfway
+
+
 def bgwin():
-    try:
-        w = open(BGFILE).read().strip()
-        return '' if w == 'ext' and os.path.exists(OFF) else w
-    except OSError:
-        return ''
+    if MODE[0] is None:
+        MODE[0] = read_mode()
+    return MODE[0]
+
+
+def read_mode():
+    for _ in range(20):
+        try:
+            w = open(BGFILE).read().strip()
+        except OSError:
+            return ''
+        if w:
+            return '' if w == 'ext' and os.path.exists(OFF) else w
+        time.sleep(0.01)  # empty = another session is writing it right now
+    return ''
+
+
+def set_mode(w):
+    """Swap the file in one step, so parallel sessions never see it empty."""
+    MODE[0] = None
+    if os.path.exists(BGFILE) and open(BGFILE).read().strip() == w:
+        return
+    tmp = '%s.%d' % (BGFILE, os.getpid())
+    with open(tmp, 'w') as fh:
+        fh.write(w)
+    os.replace(tmp, BGFILE)
 
 
 def osa(*args, wid=None, soft=False):
@@ -347,11 +371,26 @@ READS = ('watch', 'text', 'tail', 'el', 'form', 'url', 'find', 'until', 'wait', 
 GONE = re.compile(r'Detached|navigated or closed|Cannot find context|context was destroyed', re.I)
 
 
+LOCKED = re.compile(r'Cannot (attach|access)|cannot be scripted', re.I)
+
+
+def state():
+    """Tab status straight from the browser: answers at once even when the page is dead or a site hangs."""
+    try:
+        return json.loads(ext('state', timeout=5)) if xin() else {}
+    except RuntimeError as e:
+        if 'unknown op' in str(e) or LOCKED.search(str(e)):
+            sys.exit('the GhostTab extension in %s is an older build: b ext reload' % APP)
+        return {}
+
+
 def js(code, soft=False, tries=4):
     if xbg():
         try:
             return ext('eval', code=code)
         except ExtDown:
+            if tries == 4 and ext_up(6):  # it was just restarting; nothing was sent yet
+                return js(code, soft, 3)
             sys.exit('GhostTab extension not connected (is %s running with the extension on? b ext status)' % APP)
         except RuntimeError as e:
             if GONE.search(str(e)):
@@ -360,8 +399,12 @@ def js(code, soft=False, tries=4):
                     time.sleep(0.7)
                     return js(code, soft, tries - 1)
                 sys.exit('the page navigated during this command, so it may have acted: check b url / b t 300 before repeating it')
+            if LOCKED.search(str(e)):
+                sys.exit('this tab shows a browser error page or a page extensions may not touch (%s). Leave it with: b go URL' % (state().get('url') or '?')[:120])
             if str(e) != 'timeout':
                 sys.exit('extension: %s' % e)
+            if state().get('pending'):
+                sys.exit('the next page has not answered yet: %s. Nothing was done; b go URL goes somewhere else' % state()['pending'][:120])
             if soft:
                 return 'timeout'
             sys.exit('page did not answer in %ds; it may still have acted, check b url / b t 300. Longer wait: B_TIMEOUT=90 b ...' % TIMEOUT)
@@ -761,7 +804,7 @@ CODE_MSG = '\n== EMAIL/SMS CODE NEEDED: ask the user for the code'
 def probe(code):
     """One quick look at the page; '' while it is navigating (never an error)."""
     try:
-        out = ext('eval', code=code) if xbg() else osa('js', code, soft=True)
+        out = ext('eval', code=code, timeout=4) if xbg() else osa('js', code, soft=True)
     except ExtDown:
         raise
     except RuntimeError:
@@ -769,7 +812,7 @@ def probe(code):
     return '' if out in ('missing value', 'timeout') or out.startswith('ERR') else out
 
 
-READY = """(()=>{const b=document.body,nv=performance.getEntriesByType("navigation")[0],blank=location.href=="about:blank"||document.readyState=="loading"&&!(nv&&nv.responseStart);if(!blank&&(!b||document.readyState=="loading"))return "";const t=((b||{}).innerText||"").trim();
+READY = """(()=>{const b=document.body,nv=performance.getEntriesByType("navigation")[0],blank=location.href=="about:blank"||document.readyState=="loading"&&!(nv&&nv.responseStart);if(!blank&&!b)return "";const t=((b||{}).innerText||"").trim();
 return [blank?"complete":document.readyState,blank||/^(loading|please wait).{0,20}$/i.test(t)?0:t.length+b.querySelectorAll("input,button,canvas,img,svg,video,iframe").length,document.getElementsByTagName("*").length,location.href].join("|")})()"""
 
 
@@ -778,21 +821,24 @@ def ready(limit=2.5, quiet=0.15, total=20):
     t0 = time.time()
     seen, last, since = 0, None, t0
     while True:
-        s, now = probe(READY), time.time()
+        s, now = '' if state().get('pending') else probe(READY), time.time()
         if s:
             seen = seen or now
             if s != last:
                 last, since = s, now
             st, n = s.split('|')[:2]
-            if now - since >= (quiet if n != '0' else 1 if st == 'complete' else 99) or now - seen > (limit if n != '0' else 2 * limit):
+            if now - since >= (99 if n == '0' and st != 'complete' else 1 if n == '0' else 1.5 if st == 'loading' else quiet) or st != 'loading' and now - seen > (limit if n != '0' else 2 * limit):
                 return True
-        elif now - t0 > total:
+        if now - t0 > total:
             return False
         time.sleep(0.03)
 
 
 def landed(msg):
     ok = ready()
+    bad = site_error()
+    if bad:
+        return '%s → navigated, but %s' % (msg, bad)
     s = probe('document.title.slice(0,70)+" | "+location.href.slice(0,150)+(%s.test((document.body||{}).innerText||"")?"\\u0001":"")' % CODE_RE)
     return '%s → navigated: %s%s%s' % (msg, s.rstrip('\x01') or '(still loading)', '' if ok else ' (still loading)', CODE_MSG if s.endswith('\x01') else '')
 
@@ -803,6 +849,12 @@ def settle(msg, q=''):
         return msg
     t0, first, d, seen = time.time(), 0, None, -1
     while True:
+        if state().get('pending'):
+            # the browser is waiting for the next page's server; asking the old page would hang
+            if time.time() - t0 > 20:
+                return msg + ' → navigating, but the site has not answered after 20s (b url to check, b go URL to leave)'
+            time.sleep(0.03)
+            continue
         s, now = probe('(()=>{const S=window.__gtS;return S?[S.n,Math.round(performance.now()-S.t),S.leave,location.href!==S.url?1:0].join("|"):"nav"})()'), time.time()
         if s in ('', 'nav'):
             return landed(msg)
@@ -892,11 +944,86 @@ def bg_new():
         # give focus back without un-minimizing anything (unlike `open -b`)
         subprocess.run(['osascript', '-l', 'JavaScript', '-e', 'ObjC.import("AppKit");var a=$.NSRunningApplication.runningApplicationsWithBundleIdentifier("%s");if(a.count)a.objectAtIndex(0).activateWithOptions(0)' % app],
                        capture_output=True)
-    open(BGFILE, 'w').write(wid)
+    set_mode(wid)
     return wid
 
 
+def site_error():
+    """'' or why the browser shows its own error page instead of the site."""
+    if not xbg():
+        return ''
+    try:
+        t = ext('eval', timeout=4, code='location.protocol=="chrome-error:"?((document.body||{}).innerText||"error page"):""')
+    except RuntimeError as e:
+        return 'the browser does not let extensions read this page (error page or protected site)' if LOCKED.search(str(e)) else ''
+    if t in ('', 'missing value'):
+        return ''
+    code = re.search(r'\b(ERR|DNS)_[A-Z_]+', t)
+    return 'the site did not load: %s%s' % (' '.join(t.split('\n\n')[0].split())[:100], ' (%s)' % code.group(0) if code else '')
+
+
+def x_nav(c, url=''):
+    """Navigate through the browser itself, so it also works from error pages and while another site hangs. Returns '' or a note."""
+    if re.match(r'(chrome|brave|devtools|chrome-extension|edge|view-source):', url):
+        sys.exit("ERR b cannot open the browser's own pages (%s)" % url[:60])
+    old = state()
+    if not old.get('pending'):
+        probe('window.__gtOld=1')
+    ext('nav', url=url, how=c)
+    t0 = time.time()
+    while True:
+        s, el = state(), time.time() - t0
+        if s.get('pending'):
+            if el > TIMEOUT:
+                try:
+                    ext('stop', timeout=3)
+                except RuntimeError:
+                    pass
+                sys.exit('ERR the site did not answer in %ds: %s (stopped, the tab is blank now; longer: B_TIMEOUT=90 b ...)' % (TIMEOUT, s['pending'][:120]))
+        else:
+            try:
+                m = ext('eval', timeout=4, code='(window.__gtOld?"old|":"new|")+location.href')
+            except RuntimeError as e:
+                m = ''
+                if LOCKED.search(str(e)) and s.get('status') == 'complete' and el > 0.5:
+                    sys.exit('ERR %s opened, but the browser does not let extensions read it: an error page (site down?) or a protected page. b go URL still works' % (s.get('url') or url)[:120])
+            if m == 'new|about:blank' and url != 'about:blank':
+                # a fresh tab that has not left its blank page yet
+                if el > 3 and s.get('status') == 'complete':
+                    return 'NOCHANGE'
+            elif m.startswith('new|'):
+                break
+            if m.startswith('old|') and s.get('status') == 'complete':
+                if m[4:] == url or m[4:] != old.get('url') and el > 0.5:
+                    ready()
+                    return '(in-app navigation)'
+                if el > 1.5:
+                    return 'NOCHANGE'
+            if el > TIMEOUT:
+                sys.exit('ERR the page did not load in %ds (b url, b t 300)' % TIMEOUT)
+        time.sleep(0.03)
+    ok = ready(total=TIMEOUT)
+    bad = site_error()
+    if bad:
+        sys.exit('ERR ' + bad)
+    return '' if ok else "(but it still has no text after %ds, a slow site: b until 'document.body.innerText.length>200' 60)" % TIMEOUT
+
+
 def bg_nav(c, arg, retry=True):
+    if xbg():
+        url = '' if c not in ('open', 'go') else arg if '://' in arg or arg.startswith(('data:', 'about:', 'chrome:', 'brave:', 'view-source:')) else 'https://' + arg
+        if url.startswith('data:text/html,'):
+            from urllib.parse import unquote
+            # about:blank would inherit the current site's CSP; use a neutral origin
+            if not (probe('location.href+(document.readyState=="complete"?"":"!")') if not state().get('pending') else '').startswith('https://example.com'):
+                x_nav('go', 'https://example.com/')
+            js('document.open();document.write(%s);document.close();delete window.__gtOld;1' % json.dumps(unquote(url[15:])))
+            ready()
+            print('ok')
+            return
+        note = x_nav(c, url)
+        print('page did not change (a download, or the site blocked it)' if note == 'NOCHANGE' else ('ok ' + note).strip())
+        return
     # AppleScript navigation un-minimizes and activates the browser; navigate from inside the page instead
     js('window.__gtOld=1;1')
     href0 = js('location.href')
@@ -990,7 +1117,7 @@ LOG = os.path.join(HERE, 'activity.log')
 MINE = os.path.join(HERE, '.mine-' + APP.split()[0].lower())
 ACTS = {'tags', 'go', 'open', 'back', 'reload', 'close', 'tab', 'click', 'rclick', 'fill', 'type', 'select', 'check', 'enter',
         'key', 'upload', 'drop', 'rupload', 'clickat', 'rclickat', 'scroll', 'hover', 'js', 'bg', 'pick', 'choose', 'fillform', 'submit'}
-VERSION = '1.8'
+VERSION = '1.9'
 NEED = {'click': (1, 'N|TEXT'), 'rclick': (1, 'N|TEXT'), 'submit': (1, 'N|TEXT'), 'fill': (2, 'N|LABEL VALUE   ("" clears it)'), 'type': (1, '[N|LABEL] VALUE'), 'tags': (2, 'N|LABEL a,b,c'),
         'select': (2, 'N|LABEL OPTION'), 'pick': (2, 'N|LABEL TEXT'), 'choose': (2, 'QUESTION OPTION'), 'check': (1, 'N|LABEL [on|off]'), 'hover': (1, 'N|TEXT'), 'enter': (1, 'N|LABEL'),
         'go': (1, 'URL'), 'open': (1, 'URL'), 'tab': (1, 'N'), 'find': (1, 'TEXT'), 'key': (1, 'COMBO'), 'until': (1, "'JS'|url~PART|text TEXT|gone TEXT [sec]"), 'wait': (1, 'TEXT [sec]'),
@@ -1363,6 +1490,18 @@ return [...d.querySelectorAll('button,[role=button]')].filter(x=>vis(x)&&/^pin$/
     print('confirmed Pin; "Pinned by" not visible yet (reload the video to check)')
 
 
+def ext_up(sec):
+    """Wait for the extension to answer (it drops out for a few seconds when it reloads or the browser starts)."""
+    end = time.time() + sec
+    while True:
+        try:
+            return ext('ping', timeout=3) == 'pong'
+        except (ExtDown, RuntimeError):
+            if time.time() > end:
+                return False
+            time.sleep(0.2)
+
+
 def ext_cmd(m):
     if m == 'install':
         xid = open(os.path.join(HERE, 'ext', 'ID')).read().strip()
@@ -1382,7 +1521,9 @@ def ext_cmd(m):
               'Then: b ext status, b bg close, b bg on' % os.path.join(HERE, 'ext'))
         return
     if m == 'reload':
-        print(ext('reload', timeout=3))
+        ext('reload', timeout=3)
+        time.sleep(1)
+        print('extension reloaded' if ext_up(15) else 'the extension did not come back in 15s: check it in the extensions page')
         return
     try:
         print('extension connected (%s)' % ext('ping', timeout=3))
@@ -1449,6 +1590,8 @@ def main(a=None):
     a = [x for x in a if x not in ('--final', '--force', '--front')] or ['help']
     c = a[0] = ALIAS.get(a[0], a[0])
     CMD[0] = c
+    if c == 'bg':
+        MODE[0] = None
     if c in ('help', '-h', '--help'):
         print(USAGE)
         return
@@ -1465,6 +1608,8 @@ def main(a=None):
         sys.exit('bg mode is off, so this would act on the tab the user is looking at. Run b bg on first '
                  '(or add --front only if the user asked you to use their visible tab)')
     run(c, a)
+    if c == 'bg':
+        MODE[0] = None
     if c in ACTS - {'bg'} and xin():  # asking after bg close would open a new blank tab
         try:
             d = ext('dialogs', timeout=3)
@@ -1521,9 +1666,8 @@ def run(c, a):
             fh.write('%s %s%s %s %s\n' % (time.strftime('%m-%d %H:%M:%S'), ('brave' if 'Brave' in APP else 'chrome'), ' bg' if bgwin() else '', c, args))
     if xbg() and c in ('tabs', 'tab', 'open', 'close'):
         if c == 'open':
-            ext('newtab', url=a[1] if '://' in a[1] else 'https://' + a[1])
-            time.sleep(0.5)
-            js_until('document.readyState!="loading"&&location.href!="about:blank"', 20)
+            ext('newtab', url='about:blank')
+            return bg_nav('go', a[1])
         try:
             out = ext({'tabs': 'tabs', 'tab': 'tab', 'open': 'tabs', 'close': 'closetab'}[c], **({'i': int(a[1])} if c == 'tab' else {})) if c != 'open' else 'ok'
         except RuntimeError as e:
@@ -1912,14 +2056,16 @@ return "clicked: "+(e.innerText||e.getAttribute("aria-label")||e.tagName).replac
             if bgwin() and not xbg():
                 print('bg already on (window %s)' % bgwin())
                 return
-            if not os.environ.get('B_NOEXT') and os.path.exists(SOCK):
+            # already on through the extension: give it time to come back rather than moving every session to hidden windows
+            if not os.environ.get('B_NOEXT') and (xbg() or os.path.exists(SOCK)):
+                if not ext_up(8 if xbg() else 3) and xbg():
+                    sys.exit('GhostTab extension not connected (is %s running with the extension on? b ext status)' % APP)
                 try:
-                    ext('ping', timeout=3)
                     try:
                         ext('place', where=where)
                     except RuntimeError:
                         where = 'win'  # extension older than 1.4
-                    open(BGFILE, 'w').write('ext')
+                    set_mode('ext')
                     if os.path.exists(BGFILE + '.parked') and open(BGFILE + '.parked').read().strip() == 'ext':
                         os.remove(BGFILE + '.parked')
                     print('bg on: ' + ('agent tab in your window ("GhostTab" group, never made active; watch it any time)' if where == 'tab'
@@ -1939,7 +2085,7 @@ return "clicked: "+(e.innerText||e.getAttribute("aria-label")||e.tagName).replac
                 os.remove(parked)
             found = osa('findghost', wid='')
             if found.isdigit():
-                open(BGFILE, 'w').write(found)
+                set_mode(found)
                 print('bg on: reusing hidden window %s' % found)
                 return
             print('bg on: hidden minimized window %s; never comes to front' % bg_new())
